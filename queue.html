@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Queue number list</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="css/style.css">
+<style>
+  .filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .filter { font-size: 16px; font-weight: 700; min-height: 46px; padding: 0 20px; border-radius: 12px; border: 2px solid var(--border); background: transparent; color: #FFFFFF; }
+  .filter[aria-pressed="true"] { background: var(--light); border-color: var(--light); color: var(--bg); }
+  .search { font: 16px var(--font); min-height: 46px; flex: 1 1 240px; padding: 0 16px; border: 0; border-radius: 12px; background: var(--deep); color: #FFFFFF; }
+  .search::placeholder { color: var(--muted); }
+  table { width: 100%; min-width: 820px; border-collapse: separate; border-spacing: 0 6px; font-size: 17px; }
+  th { text-align: left; padding: 6px 16px; font-weight: 600; color: var(--muted); font-size: 15px; }
+  td { text-align: left; padding: 7px 16px; background: var(--panel); }
+  td:first-child { border-radius: 14px 0 0 14px; }
+  td:last-child { border-radius: 0 14px 14px 0; }
+  .lane-priority { color: var(--priority); }
+</style>
+</head>
+<body>
+<div class="staff">
+  <nav id="staff-nav"></nav>
+  <main>
+    <div class="title-row">
+      <h1 class="page-title">Queue number list</h1>
+      <div class="muted" id="summary"></div>
+    </div>
+    <div class="filters">
+      <span id="filters" style="display:contents"></span>
+      <input type="search" class="search" id="search" aria-label="Search student or queue number" placeholder="Search student or queue number">
+    </div>
+    <div style="overflow-x:auto">
+      <table>
+        <thead><tr><th scope="col">Queue no.</th><th scope="col">Student no.</th><th scope="col">Level</th><th scope="col">Lane</th><th scope="col">Time in</th><th scope="col">Waited</th><th scope="col">Status</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <div class="muted" style="font-size:15px" id="count"></div>
+  </main>
+</div>
+
+<script src="js/store.js"></script>
+<script src="js/seed.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/nav.js"></script>
+<script>
+  TQ.drawStaffNav('queue');
+  function $(id) { return document.getElementById(id); }
+
+  var FILTERS = ['All', 'Regular', 'Priority', 'Junior High', 'Senior High', 'College'];
+  var filter = 'All';
+
+  function drawFilters() {
+    $('filters').innerHTML = FILTERS.map(function (f) {
+      return '<button type="button" class="filter" data-f="' + f + '" aria-pressed="' + (f === filter) + '">' + f + '</button>';
+    }).join('');
+  }
+  $('filters').addEventListener('click', function (e) {
+    var b = e.target.closest('button');
+    if (b) { filter = b.dataset.f; drawFilters(); render(); }
+  });
+  $('search').addEventListener('input', render);
+
+  function render() {
+    var data = TQ.load();
+    var now = TQ.now();
+
+    // Everyone still in the queue: being served first (by counter), then waiting in the order they came.
+    var serving = data.tickets.filter(function (t) { return t.status === 'serving'; })
+      .sort(function (a, b) { return a.counter - b.counter; });
+    var waiting = data.tickets.filter(function (t) { return t.status === 'waiting'; })
+      .sort(function (a, b) { return a.issued - b.issued; });
+    var all = serving.concat(waiting);
+
+    // Apply the filter button and the search box
+    var q = $('search').value.trim().toLowerCase();
+    var shown = all.filter(function (t) {
+      var lane = t.lane === 'priority' ? 'Priority' : 'Regular';
+      var okFilter = filter === 'All' || filter === lane || filter === t.level;
+      var okSearch = !q || (t.no + ' ' + t.sn).toLowerCase().indexOf(q) >= 0;
+      return okFilter && okSearch;
+    });
+
+    $('rows').innerHTML = shown.map(function (t) {
+      var pri = t.lane === 'priority';
+      // "Waited": up to now for those still waiting, up to being called for those at a counter
+      var waited = TQ.minutesBetween(t.issued, t.called || now);
+      var status = t.status === 'serving'
+        ? '<span class="pill serving">At Counter ' + t.counter + '</span>'
+        : '<span class="pill">Waiting</span>';
+      return '<tr>' +
+        '<td><span class="tag' + (pri ? ' priority' : '') + '">' + t.no + '</span></td>' +
+        '<td style="font-weight:700">' + t.sn + '</td>' +
+        '<td>' + t.level + '</td>' +
+        '<td class="' + (pri ? 'lane-priority' : '') + '">' + (pri ? 'Priority' : 'Regular') + '</td>' +
+        '<td>' + TQ.formatTime(t.issued) + '</td>' +
+        '<td>' + waited + ' min</td>' +
+        '<td>' + status + '</td></tr>';
+    }).join('');
+
+    $('summary').textContent = serving.length + ' being served, ' + waiting.length + ' waiting. Sample data.';
+    $('count').textContent = 'Showing ' + shown.length + ' of ' + all.length + ' students in the queue. Student numbers are made-up samples.';
+  }
+
+  drawFilters();
+  render();
+  TQ.onChange(render);
+  setInterval(render, 15000);   // "Waited" keeps growing with the clock
+</script>
+</body>
+</html>

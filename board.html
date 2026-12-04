@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Now serving board</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="css/style.css">
+<style>
+  /* The board fills the whole screen (it is shown on a TV in the office). */
+  .board {
+    height: 100vh; min-height: 640px;
+    display: flex; flex-direction: column; gap: 24px;
+    padding: 28px 36px;
+    /* flap tile size follows the screen height */
+    --flap-h: min(122px, 12vh); --flap-w: calc(var(--flap-h) * 0.69); --flap-size: calc(var(--flap-h) * 0.92);
+  }
+  .board-head { display: flex; justify-content: space-between; align-items: center; }
+  .board-head h1 { font-family: var(--font-tall); font-size: 48px; font-weight: 800; line-height: 1; }
+  .board-head .sub { font-size: 19px; color: var(--muted); }
+  .clock { font-family: var(--font-tall); font-size: 52px; font-weight: 800; line-height: 1; text-align: right; }
+
+  .board-body { flex: 1; display: flex; gap: 28px; min-height: 0; }
+  .counter-list { flex: 1; display: flex; flex-direction: column; gap: 12px; padding: 20px; border-radius: 24px; background: var(--deep); }
+  .counter-row {
+    flex: 1; display: flex; align-items: center; gap: 24px;
+    padding: 0 24px; border-radius: 16px; background: var(--row);
+    color: #FFFFFF; text-decoration: none;
+  }
+  .counter-row .name { width: 210px; display: flex; flex-direction: column; }
+  .counter-row .name strong { font-size: 34px; }
+  .counter-row .name span { font-size: 18px; color: var(--muted); }
+  .counter-row .state { margin-left: auto; display: flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 700; color: var(--open); }
+  .counter-row .state::before { content: ""; width: 14px; height: 14px; border-radius: 50%; background: currentColor; }
+  .counter-row .state.idle { color: var(--muted); }
+  .counter-row .state.closed { color: #FF8B7B; }
+  .counter-row .empty { font-size: 22px; color: var(--muted); }
+  /* Counter 4, the priority lane, is marigold */
+  .counter-row.priority { background: var(--priority); }
+  .counter-row.priority .name, .counter-row.priority .name span,
+  .counter-row.priority .state { color: var(--priority-ink); font-weight: 700; }
+  .counter-row.priority:hover { color: #FFFFFF; }
+
+  .side { width: 380px; display: flex; flex-direction: column; gap: 14px; }
+  .side h2 { font-size: 28px; }
+  .stubs { display: flex; flex-direction: column; gap: 9px; }
+  .stub .when { font-size: 19px; }
+  .stub.first .when, .stub.priority .when { font-weight: 700; }
+  .estimate { margin-top: auto; padding: 18px 24px; border-radius: 20px; border: 2px solid #4A46A8; }
+  .estimate .big { font-family: var(--font-tall); font-size: 56px; font-weight: 800; line-height: 1.1; }
+
+  .board-foot { display: flex; justify-content: space-between; align-items: center; gap: 16px; font-size: 19px; color: var(--muted); }
+  .board-foot a { font-weight: 700; }
+</style>
+</head>
+<body>
+<div class="board">
+  <div class="board-head">
+    <div>
+      <h1>Now serving</h1>
+      <div class="sub">National Teachers College Cashier's Office, tuition fee payment</div>
+    </div>
+    <div>
+      <div class="clock" id="time"></div>
+      <div class="sub" id="date" style="text-align:right"></div>
+    </div>
+  </div>
+
+  <div class="board-body">
+    <div class="counter-list" id="counters"></div>
+    <div class="side">
+      <h2>Next in line</h2>
+      <div class="stubs" id="next"></div>
+      <div class="estimate">
+        <div class="sub">Estimated wait if you join now</div>
+        <div class="big" id="estimate"></div>
+        <div class="sub" id="ahead"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="board-foot">
+    <span>Have your student number and assessment form ready before you reach the counter.
+      <br><small>Class project prototype. Not an official National Teachers College system.</small></span>
+    <a href="kiosk.html">Get a number at the kiosk</a>
+  </div>
+</div>
+
+<script src="js/store.js"></script>
+<script src="js/seed.js"></script>
+<script src="js/ui.js"></script>
+<script>
+  // Build one row per counter the first time. Counter 5 (standby) only shows while open.
+  var list = document.getElementById('counters');
+
+  function drawCounters() {
+    var data = TQ.load();
+    var shown = data.counters.filter(function (c) { return !c.standby || c.open; });
+
+    // Rebuild the rows only if the set of counters changed (for example Counter 5 opened).
+    var ids = shown.map(function (c) { return c.id; }).join(',');
+    if (list.dataset.ids !== ids) {
+      list.dataset.ids = ids;
+      list.innerHTML = shown.map(function (c) {
+        var pri = c.lane === 'priority';
+        var tag = pri ? 'a href="priority.html"' : 'div';   // the priority row opens the priority screen
+        return '<' + tag + ' class="counter-row' + (pri ? ' priority' : '') + '" id="row-' + c.id + '">' +
+          '<span class="name"><strong>' + c.name + '</strong><span>' + (pri ? 'Priority lane' : 'Regular') + '</span></span>' +
+          '<span class="flaps" id="flaps-' + c.id + '"></span>' +
+          '<span class="state" id="state-' + c.id + '"></span>' +
+          '</' + (pri ? 'a' : 'div') + '>';
+      }).join('');
+    }
+
+    // Fill in each row: the number being served and the status on the right.
+    shown.forEach(function (c) {
+      var ticket = c.current ? TQ.getTicket(c.current) : null;
+      TQ.showFlaps(document.getElementById('flaps-' + c.id), ticket, '<span class="empty">&mdash;</span>');
+      var state = document.getElementById('state-' + c.id);
+      if (!c.open) { state.className = 'state closed'; state.textContent = 'Closed'; }
+      else if (ticket) { state.className = 'state'; state.textContent = 'Please proceed'; }
+      else { state.className = 'state idle'; state.textContent = 'Open'; }
+    });
+  }
+
+  function drawNext() {
+    // Next five regular numbers, then the next priority number in marigold.
+    // Wait for each = its place in line x 5.5 / open counters for its lane.
+    var regular = TQ.waitingList('regular').slice(0, 5);
+    var priority = TQ.waitingList('priority')[0];
+    var html = regular.map(function (t, i) {
+      var minutes = TQ.minutesFor(i + 1, 'regular');
+      return '<div class="stub' + (i === 0 ? ' first' : '') + '"><span class="num">' + t.no + '</span>' +
+        '<span class="when">' + (minutes === null ? '' : 'about ' + minutes + ' min') + '</span></div>';
+    }).join('');
+    if (priority) {
+      html += '<div class="stub priority"><span class="num">' + priority.no + '</span><span class="when">priority next</span></div>';
+    }
+    if (!html) html = '<div class="sub">No one is waiting.</div>';
+    document.getElementById('next').innerHTML = html;
+
+    var ahead = TQ.waitingList('regular').length;
+    document.getElementById('estimate').textContent = TQ.waitText(TQ.estimateWait('regular'));
+    document.getElementById('ahead').textContent = ahead + (ahead === 1 ? ' student' : ' students') + ' ahead in the regular lane';
+  }
+
+  function drawClock() {
+    var now = TQ.now();
+    document.getElementById('time').textContent = TQ.formatTime(now);
+    document.getElementById('date').textContent = TQ.formatDate(now);
+  }
+
+  function render() { drawCounters(); drawNext(); drawClock(); }
+
+  render();
+  TQ.onChange(render);          // a cashier called a number, or the kiosk issued one
+  setInterval(drawClock, 1000);
+  setInterval(render, 15000);
+</script>
+</body>
+</html>

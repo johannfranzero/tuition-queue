@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Self-service kiosk</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="css/style.css">
+<style>
+  /* The kiosk is a touch screen: big buttons, one step at a time. */
+  .kiosk {
+    max-width: 1024px; min-height: 100vh; margin: 0 auto;
+    display: flex; flex-direction: column; gap: 22px;
+    padding: 28px 48px;
+  }
+  .step { flex: 1; display: flex; flex-direction: column; gap: 22px; }
+  .step[hidden] { display: none; }
+  .head { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+  .head h1 { font-family: var(--font-tall); font-size: 60px; font-weight: 800; line-height: 1; }
+  .head .sub { font-size: 20px; color: var(--muted); }
+  .head a { font-size: 18px; font-weight: 700; }
+
+  /* Step 1: number tiles, keypad and the ID scanner box */
+  .tiles { display: flex; justify-content: center; gap: 8px; padding: 16px; border-radius: 20px; background: var(--deep); }
+  .tile {
+    display: flex; align-items: center; justify-content: center;
+    width: 64px; height: 96px; border-radius: 8px;
+    background: linear-gradient(var(--flap-top) 50%, var(--flap-bot) 50%);
+    font-family: var(--font-tall); font-size: 72px; font-weight: 800;
+  }
+  .tile.dash { width: 36px; }
+  .tile.blank { color: #6F6BC0; }
+  .entry { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 24px; }
+  .keypad { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .keypad button { font-size: 30px; font-weight: 700; height: 84px; border-radius: 14px; border: 2px solid var(--border); background: var(--panel); color: #FFFFFF; }
+  .scan { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 16px; padding: 24px; border-radius: 20px; border: 2px dashed var(--border); text-align: center; }
+
+  .big-go {
+    margin-top: auto; display: flex; align-items: center; justify-content: center;
+    width: 100%; height: 92px; border-radius: 18px; border: 0;
+    background: var(--open); color: var(--open-ink); font-size: 32px; font-weight: 700;
+  }
+  .big-go:disabled { background: transparent; border: 2px solid var(--border); color: var(--muted); font-size: 26px; cursor: default; }
+
+  /* Step 2: level and lane choices */
+  .who { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 18px 24px; border-radius: 14px; background: #FFFFFF; color: var(--bg); }
+  .who strong { font-size: 30px; }
+  .who button { background: none; border: 0; font-size: 20px; font-weight: 700; color: var(--flap-top); text-decoration: underline; min-height: 44px; }
+  .group-label { font-size: 23px; font-weight: 700; margin-bottom: 8px; }
+  .choices { display: grid; gap: 14px; }
+  .choices.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .choices.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .choice {
+    font-size: 24px; font-weight: 700; min-height: 92px; border-radius: 14px;
+    border: 2px solid var(--border); background: transparent; color: #FFFFFF;
+    text-align: left; padding: 18px 24px; display: flex; flex-direction: column; justify-content: center; gap: 6px;
+  }
+  .choices.three .choice { text-align: center; align-items: center; }
+  .choice small { font-size: 18px; font-weight: 400; }
+  .choice[aria-pressed="true"] { background: var(--light); border-color: var(--light); color: var(--bg); }
+  .choice.priority[aria-pressed="true"] { background: var(--priority); border-color: var(--priority); color: var(--priority-ink); }
+  .eta-bar { display: flex; justify-content: space-between; align-items: center; padding: 16px 24px; border-radius: 14px; background: var(--deep); font-size: 21px; }
+  .eta-bar strong { font-family: var(--font-tall); font-size: 40px; }
+
+  /* Step 3: the printed ticket slides out of the printer slot */
+  .ticket-area { flex: 1; display: flex; gap: 40px; }
+  .printer { width: 440px; display: flex; flex-direction: column; align-items: center; }
+  .slot { width: 440px; height: 18px; border-radius: 9px; background: #000000; position: relative; z-index: 1; }
+  .paper-clip { width: 390px; overflow: hidden; margin-top: -9px; }
+  .paper {
+    display: flex; flex-direction: column; align-items: center; gap: 6px;
+    padding: 28px 24px 22px; background: #FFFFFF; color: var(--bg); font-size: 19px; text-align: center;
+    animation: print .8s ease-out both;
+  }
+  @keyframes print { from { transform: translateY(-100%); } to { transform: translateY(0); } }
+  @media (prefers-reduced-motion: reduce) { .paper { animation: none; } }
+  .paper .number { font-family: var(--font-tall); font-size: 132px; font-weight: 800; line-height: 1; }
+  .paper .cut { width: 100%; border-top: 3px dashed #8D8CB8; margin: 8px 0; }
+  .paper .eta { font-weight: 700; font-size: 24px; }
+  .how { flex: 1; display: flex; flex-direction: column; gap: 18px; padding-top: 12px; }
+  .how h2 { font-size: 34px; }
+  .how ol { margin: 0; padding-left: 28px; display: flex; flex-direction: column; gap: 14px; font-size: 24px; line-height: 1.35; }
+  .done { margin-top: auto; min-height: 80px; border-radius: 16px; border: 2px solid var(--light); background: transparent; color: #FFFFFF; font-size: 26px; font-weight: 700; }
+  .notice { color: var(--open); font-weight: 700; font-size: 22px; }
+</style>
+</head>
+<body>
+<div class="kiosk">
+
+  <!-- ===== Step 1: student number ===== -->
+  <section class="step" id="step-1">
+    <div class="head">
+      <div>
+        <h1>Enter your student number</h1>
+        <div class="sub">National Teachers College tuition fee payment</div>
+      </div>
+      <a href="book.html">Book a time instead</a>
+    </div>
+    <div class="tiles" id="tiles" aria-live="polite"></div>
+    <div class="entry">
+      <div class="keypad" id="keypad"></div>
+      <div class="scan">
+        <svg width="180" height="80" viewBox="0 0 90 40" aria-hidden="true"><path fill="#FFFFFF" d="M2 4h3v32h-3zM8 4h1v32h-1zM12 4h5v32h-5zM20 4h2v32h-2zM25 4h1v32h-1zM29 4h4v32h-4zM36 4h1v32h-1zM40 4h3v32h-3zM46 4h5v32h-5zM54 4h1v32h-1zM58 4h2v32h-2zM63 4h4v32h-4zM70 4h1v32h-1zM74 4h3v32h-3zM80 4h2v32h-2zM85 4h3v32h-3z"></path></svg>
+        <div style="font-size:24px;font-weight:700">Or scan your school ID</div>
+        <div class="muted" style="font-size:17px">Hold the barcode under the scanner.</div>
+        <button type="button" class="btn btn-light" id="scan">Demo: scan my ID</button>
+      </div>
+    </div>
+    <button type="button" class="big-go" id="continue">Continue</button>
+    <div class="disclaimer" style="font-size:16px">No password needed. Class project prototype, not an official National Teachers College system.</div>
+  </section>
+
+  <!-- ===== Step 2: level and lane ===== -->
+  <section class="step" id="step-2" hidden>
+    <div class="head">
+      <div>
+        <h1>Get your queue number</h1>
+        <div class="sub">National Teachers College tuition fee payment</div>
+      </div>
+      <a href="book.html">Book a time instead</a>
+    </div>
+    <div class="who">
+      <strong id="who"></strong>
+      <button type="button" id="change">Not you? Change it</button>
+    </div>
+    <div>
+      <div class="group-label">Your level</div>
+      <div class="choices three" id="levels"></div>
+    </div>
+    <div>
+      <div class="group-label">Your lane</div>
+      <div class="choices two" id="lanes"></div>
+    </div>
+    <div class="eta-bar">
+      <span class="muted" id="ahead-2"></span><strong id="eta-2"></strong>
+    </div>
+    <div aria-live="polite" style="color:#FF9A8B;font-weight:700" id="error"></div>
+    <button type="button" class="big-go" id="print">Print my number</button>
+    <div class="disclaimer" style="font-size:16px">Class project prototype, not an official National Teachers College system.</div>
+  </section>
+
+  <!-- ===== Step 3: the ticket ===== -->
+  <section class="step" id="step-3" hidden>
+    <div class="head">
+      <div>
+        <h1 id="ticket-title">Take your ticket</h1>
+        <div class="sub">National Teachers College tuition fee payment</div>
+      </div>
+    </div>
+    <div class="ticket-area">
+      <div class="printer">
+        <div class="slot"></div>
+        <div class="paper-clip">
+          <div class="paper" id="paper">
+            <div style="font-weight:700">Your queue number</div>
+            <div class="number" id="t-number"></div>
+            <div id="t-sn"></div>
+            <div id="t-kind"></div>
+            <div class="cut"></div>
+            <div id="t-ahead"></div>
+            <div class="eta" id="t-eta"></div>
+            <!-- Real QR code, drawn by js/qrcode.js. It holds the address of track.html for this number.
+                 Clicking it opens that page too (handy for the demo). -->
+            <a id="t-qr" style="display:block;width:220px;margin-top:8px" aria-label="Open the tracking page for this number"></a>
+            <div style="font-weight:700">Scan to track on your phone</div>
+            <div style="font-size:15px;color:#55547A">Live updates on this computer only. Class prototype.</div>
+          </div>
+        </div>
+      </div>
+      <div class="how">
+        <div class="notice" id="notice"></div>
+        <h2>Follow your place on your phone</h2>
+        <ol>
+          <li>Open your phone camera.</li>
+          <li>Point it at the code on your ticket.</li>
+          <li>Tap the link, then keep the page open.</li>
+        </ol>
+        <div class="muted" style="font-size:20px">No app and no password needed.</div>
+        <div class="panel deep" style="font-size:20px;gap:8px;border-radius:18px">
+          <strong>No phone or no internet?</strong>
+          <span class="muted">Keep your ticket and watch the <a href="board.html">Now Serving board</a>.</span>
+        </div>
+        <button type="button" class="done" id="done">Done</button>
+        <div class="muted" style="font-size:16px"><span id="t-issued"></span> Class project prototype.</div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script src="js/store.js"></script>
+<script src="js/seed.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/qrcode.js"></script>
+<script>
+  /* What the student has entered so far. */
+  var digits = '';          // the 9 digits typed, without the dash
+  var level = 'College';    // the design starts with College and Regular picked
+  var lane = 'regular';
+  var shownTicket = null;   // the ticket on step 3
+  var idleTimer = null;     // returns the kiosk to step 1 after the student walks away
+
+  function $(id) { return document.getElementById(id); }
+
+  // Show one step and hide the others.
+  function goTo(step) {
+    [1, 2, 3].forEach(function (n) { $('step-' + n).hidden = n !== step; });
+    clearTimeout(idleTimer);
+    if (step === 3) idleTimer = setTimeout(startOver, 60000);  // 1 minute on the ticket screen
+  }
+
+  function startOver() {
+    digits = ''; level = 'College'; lane = 'regular'; shownTicket = null;
+    drawStep1();
+    goTo(1);
+  }
+
+  /* ===== Step 1 ===== */
+  function drawStep1() {
+    // 9 tiles with a dash after the 4th: 2024-00381
+    var html = '';
+    for (var i = 0; i < 9; i++) {
+      if (i === 4) html += '<span class="tile dash">-</span>';
+      html += '<span class="tile' + (digits[i] ? '' : ' blank') + '">' + (digits[i] || '0') + '</span>';
+    }
+    $('tiles').innerHTML = html;
+    $('tiles').setAttribute('aria-label', 'Student number entered: ' + (digits || 'none'));
+
+    var ready = digits.length === 9;
+    $('continue').disabled = !ready;
+    $('continue').textContent = ready ? 'Continue' : 'Enter all 9 digits to continue';
+  }
+
+  function press(key) {
+    if (key === 'Clear') digits = '';
+    else if (key === 'Delete') digits = digits.slice(0, -1);
+    else if (digits.length < 9) digits += key;
+    drawStep1();
+  }
+
+  // Build the keypad buttons once.
+  ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'Clear', '0', 'Delete'].forEach(function (key) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = key;
+    b.onclick = function () { press(key); };
+    $('keypad').appendChild(b);
+  });
+
+  // A real keyboard works too (handy for the class demo).
+  document.addEventListener('keydown', function (e) {
+    if ($('step-1').hidden) return;
+    if (/^\d$/.test(e.key)) press(e.key);
+    else if (e.key === 'Backspace') press('Delete');
+    else if (e.key === 'Escape') press('Clear');
+    else if (e.key === 'Enter' && digits.length === 9) next();
+  });
+
+  $('scan').onclick = function () { digits = '202400381'; drawStep1(); };  // made-up sample ID
+
+  // Continue: a student who already has a number sees it again instead of getting a second one.
+  function next() {
+    var existing = TQ.findActive(TQ.formatStudentNo(digits));
+    if (existing) { showTicket(existing, true); return; }
+    drawStep2();
+    goTo(2);
+  }
+  $('continue').onclick = next;
+
+  /* ===== Step 2 ===== */
+  function drawStep2() {
+    $('who').textContent = 'Student no. ' + TQ.formatStudentNo(digits);
+    $('error').textContent = '';
+
+    $('levels').innerHTML = ['Junior High', 'Senior High', 'College'].map(function (lv) {
+      return '<button type="button" class="choice" data-level="' + lv + '" aria-pressed="' + (lv === level) + '">' + lv + '</button>';
+    }).join('');
+
+    $('lanes').innerHTML =
+      '<button type="button" class="choice" data-lane="regular" aria-pressed="' + (lane === 'regular') + '">Regular<small>Counters 1 to 3</small></button>' +
+      '<button type="button" class="choice priority" data-lane="priority" aria-pressed="' + (lane === 'priority') + '">Priority<small>PWD, pregnant, senior citizen. Bring proof.</small></button>';
+
+    // Wait if this student joins the chosen lane now
+    var ahead = TQ.waitingList(lane).length;
+    $('ahead-2').textContent = ahead + (ahead === 1 ? ' student' : ' students') + ' ahead of you';
+    $('eta-2').textContent = TQ.waitText(TQ.estimateWait(lane));
+  }
+
+  // One click handler for all level and lane buttons.
+  $('step-2').addEventListener('click', function (e) {
+    var b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.level) { level = b.dataset.level; drawStep2(); }
+    if (b.dataset.lane) { lane = b.dataset.lane; drawStep2(); }
+  });
+  $('change').onclick = function () { startOver(); };
+
+  $('print').onclick = function () {
+    var result = TQ.issueTicket(TQ.formatStudentNo(digits), level, lane);
+    if (result.error) { $('error').textContent = result.error; return; }
+    showTicket(result.ticket, result.existing);
+  };
+
+  /* ===== Step 3 ===== */
+  function showTicket(ticket, existing) {
+    shownTicket = ticket.no;
+    $('ticket-title').textContent = existing ? 'You already have a number' : 'Take your ticket';
+    $('notice').textContent = existing ? 'One number per student. Here is your number again.' : '';
+    // Restart the "printing" animation
+    var paper = $('paper');
+    paper.style.animation = 'none';
+    void paper.offsetWidth;
+    paper.style.animation = '';
+    drawTicket();
+    goTo(3);
+  }
+
+  // Fill in the ticket. Also runs when the queue moves, so "students ahead" stays current.
+  function drawTicket() {
+    var t = TQ.getTicket(shownTicket);
+    if (!t) return;
+    $('t-number').textContent = t.no;
+    $('t-sn').textContent = 'Student no. ' + t.sn;
+    $('t-kind').textContent = t.level + ', ' + (t.lane === 'priority' ? 'Priority' : 'Regular') + ' lane';
+    if (t.status === 'serving') {
+      $('t-ahead').textContent = 'It is your turn';
+      $('t-eta').textContent = 'Go to Counter ' + t.counter;
+    } else if (t.status === 'waiting') {
+      var ahead = TQ.aheadOf(t.no);
+      $('t-ahead').textContent = ahead + (ahead === 1 ? ' student' : ' students') + ' ahead';
+      $('t-eta').textContent = 'Estimated wait: ' + TQ.waitText(TQ.minutesFor(ahead, t.lane)).replace('About', 'about');
+    }
+    // QR code with the full address of this ticket's tracking page
+    var url = TQ.trackUrl(t.no);
+    if ($('t-qr').href !== url) {
+      $('t-qr').href = url;
+      $('t-qr').innerHTML = TQ.qrSvg(url);
+    }
+    $('t-issued').textContent = 'Issued ' + TQ.formatTime(t.issued) + ', Dec 4, 2026.';
+  }
+
+  $('done').onclick = startOver;
+
+  TQ.onChange(function () {
+    if (!$('step-2').hidden) drawStep2();
+    if (!$('step-3').hidden) drawTicket();
+  });
+
+  drawStep1();
+</script>
+</body>
+</html>

@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scenario comparison</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="css/style.css">
+<style>
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+  .scenario { display: flex; flex-direction: column; gap: 14px; padding: 24px; border-radius: 24px; background: var(--panel); }
+  .scenario.base { background: var(--warn); color: var(--warn-ink); }
+  .scenario.best { outline: 3px solid var(--open); }
+  .scenario .head { min-height: 92px; }
+  .scenario h2 { font-size: 25px; }
+  .scenario .sub { color: var(--muted); }
+  .scenario.base .sub { color: inherit; }
+  dl { margin: 0; display: flex; flex-direction: column; gap: 10px; }
+  dt { font-size: 15px; opacity: .85; }
+  dd { margin: 0; font-size: 26px; font-weight: 700; }
+  .yes { color: var(--open); }
+  .no { color: #FF9A8B; }
+  .scenario.base .yes, .scenario.base .no { color: inherit; }
+  .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; }
+  .pair section { display: flex; flex-direction: column; gap: 8px; padding: 24px; border-radius: 24px; font-size: 18px; }
+  .pair h2 { font-size: 22px; }
+</style>
+</head>
+<body>
+<div class="staff">
+  <nav id="staff-nav"></nav>
+  <main>
+    <div>
+      <h1 class="page-title">Scenario comparison</h1>
+      <div class="muted" style="font-size:18px">Ways to cut waiting time. Results come from the <a href="simulation.html">simulation lab</a> with its current inputs. Costs are left for the group to fill in.</div>
+    </div>
+    <div class="cards" id="cards"></div>
+    <div class="pair">
+      <section style="background:var(--deep)">
+        <h2>School targets and budget</h2>
+        <div id="targets"></div>
+        <div class="muted" style="font-size:16px">Change these in <a href="settings.html">Settings</a>.</div>
+      </section>
+      <section style="border:3px solid var(--open)">
+        <h2 style="color:var(--open)">Recommendation</h2>
+        <div id="rec" style="font-weight:700"></div>
+        <div class="muted" id="reason"></div>
+      </section>
+    </div>
+    <section style="font-size:16px;color:var(--muted)">
+      <h2 style="margin:0 0 6px;font-size:19px;color:#FFFFFF">Assumptions and limitations</h2>
+      <div>Arrival counts and the effect of each option are assumptions until the group replaces them with observed data.</div>
+      <div>Student arrivals vary from day to day. Emergencies and cashier absences are not modelled.</div>
+      <div>Junior High, Senior High and College service times need real data collection.</div>
+    </section>
+  </main>
+</div>
+
+<script src="js/store.js"></script>
+<script src="js/seed.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/nav.js"></script>
+<script src="js/sim.js"></script>
+<script src="js/options.js"></script>
+<script>
+  TQ.drawStaffNav('scenarios');
+  function $(id) { return document.getElementById(id); }
+
+  var SUBTITLES = ['The current setup', 'Time slots by level', 'Open Counter 5, 9:00 to 11:30', 'Pre-filled assessment, kiosk check-in'];
+
+  function render() {
+    var inputs = TQ.simInputs();
+    var results = TQ.runOptions(inputs);
+    var set = TQ.load().settings;
+    var target = set.targetWait === '' ? null : Number(set.targetWait);
+
+    // Meets target? Only the wait target is checked: whether utilization should be above or
+    // below a target is the school's call, so it is shown but not judged.
+    function meets(r) { return target === null ? null : Math.round(r.wait) <= target; }
+
+    // Recommendation: of options A to C, the one with the shortest wait that meets the target.
+    var candidates = [1, 2, 3].filter(function (i) { return meets(results[i]) !== false; })
+      .sort(function (a, b) { return results[a].wait - results[b].wait; });
+    var best = target === null ? null : candidates[0];
+
+    $('cards').innerHTML = TQ.OPTIONS.map(function (o, i) {
+      var r = results[i], m = meets(r);
+      return '<section class="scenario' + (i === 0 ? ' base' : '') + (i === best ? ' best' : '') + '">' +
+        '<div class="head"><h2>' + o.short + '</h2><div class="sub">' + SUBTITLES[i] + '</div>' +
+          '<div class="sub" style="font-size:15px;margin-top:4px">' + o.what(inputs) + (i === 1 || i === 3 ? ' (assumed)' : '') + '</div></div>' +
+        '<dl>' +
+          '<dt>Average wait</dt><dd>' + Math.round(r.wait) + ' min</dd>' +
+          '<dt>Utilization</dt><dd>' + Math.round(r.util) + '%</dd>' +
+          '<dt>Peak queue</dt><dd>' + Math.round(r.maxQ) + ' students</dd>' +
+          '<dt>Cost</dt><dd>' + (i === 0 ? 'No added cost' : '[cost]') + '</dd>' +
+          '<dt>Meets target?</dt><dd class="' + (m === null ? '' : m ? 'yes' : 'no') + '">' + (m === null ? '[set a target]' : m ? 'Yes' : 'No') + '</dd>' +
+        '</dl></section>';
+    }).join('');
+
+    $('targets').innerHTML =
+      '<div>Target average wait: ' + (target === null ? '[minutes]' : target + ' min') + '</div>' +
+      '<div>Target utilization: ' + (set.targetUtil === '' ? '[percent]' : set.targetUtil + '%') + '</div>' +
+      '<div>Available budget: ' + (set.budget === '' ? '[amount]' : set.budget) + '</div>';
+
+    // Words for the recommendation, built from the numbers above
+    var base = results[0];
+    if (target === null) {
+      $('rec').textContent = 'Set a target average wait in Settings to get a recommendation.';
+      $('reason').textContent = 'Shortest simulated wait right now: ' + shortest(results) + '.';
+    } else if (best === undefined) {
+      $('rec').textContent = 'No single option meets the ' + target + ' minute target.';
+      $('reason').textContent = 'Closest: ' + shortest(results) + '. Try combining options or adding a cashier in the simulation lab.';
+    } else {
+      var r = results[best];
+      $('rec').textContent = TQ.OPTIONS[best].short.slice(3) + '.';
+      $('reason').textContent = 'In 30 simulated days it cut the average wait from ' + Math.round(base.wait) + ' to ' +
+        Math.round(r.wait) + ' minutes (target ' + target + ') and the longest queue from ' + Math.round(base.maxQ) +
+        ' to ' + Math.round(r.maxQ) + ' students. Check the cost against the budget before deciding.';
+    }
+  }
+
+  // "Better registration, 31 min"
+  function shortest(results) {
+    var i = [1, 2, 3].sort(function (a, b) { return results[a].wait - results[b].wait; })[0];
+    return TQ.OPTIONS[i].name + ', ' + Math.round(results[i].wait) + ' min';
+  }
+
+  render();
+  TQ.onChange(render);   // lab inputs or school targets changed in another tab
+</script>
+</body>
+</html>

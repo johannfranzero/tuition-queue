@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulation lab</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="css/style.css">
+<style>
+  .tabs { display: flex; flex-wrap: wrap; gap: 10px; }
+  .tab { font-size: 17px; font-weight: 700; min-height: 50px; padding: 0 20px; border-radius: 12px; border: 2px solid var(--border); background: transparent; color: #FFFFFF; }
+  .tab[aria-pressed="true"] { background: var(--light); border-color: var(--light); color: var(--bg); }
+  .lab { display: flex; flex-wrap: wrap; gap: 18px; }
+  .inputs { flex: 1 1 280px; padding: 24px; border-radius: 24px; background: var(--deep); display: flex; flex-direction: column; gap: 14px; }
+  .inputs h2 { font-size: 22px; }
+  .inputs label { display: block; }
+  .inputs small { display: block; color: var(--priority); font-size: 14px; }
+  input[type=range] { width: 100%; accent-color: var(--light); height: 32px; }
+  .results { flex: 3 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 18px; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; }
+  .tile { padding: 18px 22px; border-radius: 20px; background: var(--panel); }
+  .tile.first { background: var(--light); color: var(--bg); }
+  .tile .tall { font-size: 64px; line-height: 1.1; }
+  .box { padding: 22px 24px; border-radius: 24px; background: var(--panel); display: flex; flex-direction: column; gap: 8px; }
+  .box h2 { font-size: 22px; }
+  table { width: 100%; min-width: 640px; border-collapse: collapse; font-size: 17px; }
+  th, td { text-align: left; padding: 12px 14px; border-bottom: 1px solid #3A3683; }
+  th { color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="staff">
+  <nav id="staff-nav"></nav>
+  <main>
+    <div>
+      <h1 class="page-title">Simulation lab</h1>
+      <div class="muted" style="font-size:17px">Arrival counts are made-up samples, tuned so the current setup lands near 45 minutes and 95%. Replace them with counts you collect.</div>
+    </div>
+    <div class="tabs" id="tabs"></div>
+
+    <div class="lab">
+      <section class="inputs">
+        <h2>Inputs</h2>
+        <label>Regular and priority cashiers: <strong id="v-cashiers"></strong><input type="range" id="cashiers" min="3" max="7" step="1"></label>
+        <label>Average service time: <strong id="v-service"></strong><input type="range" id="service" min="4" max="7" step="0.05"></label>
+        <label>Student demand: <strong id="v-demand"></strong><input type="range" id="demand" min="70" max="130" step="5"></label>
+        <label>Appointments smooth the peak by <strong id="v-spread"></strong><input type="range" id="spread" min="0" max="100" step="5"><small>Assumption, not measured</small></label>
+        <label>Better registration cuts service time by <strong id="v-faster"></strong><input type="range" id="faster" min="0" max="30" step="1"><small>Assumption, not measured</small></label>
+        <label>Target average wait: <strong id="v-target"></strong><input type="range" id="target" min="5" max="60" step="5"></label>
+        <button type="button" class="btn btn-outline" id="reset" style="min-height:48px;font-size:16px">Reset to sample values</button>
+      </section>
+
+      <div class="results">
+        <div class="tiles">
+          <div class="tile first"><div>Average wait</div><div class="tall" id="r-wait"></div><div id="r-range"></div></div>
+          <div class="tile"><div>Utilization</div><div class="tall" id="r-util"></div><div class="muted">8 AM to 4 PM</div></div>
+          <div class="tile"><div>Longest queue</div><div class="tall" id="r-maxq"></div><div class="muted">students waiting</div></div>
+          <div class="tile"><div>Students served</div><div class="tall" id="r-served"></div><div class="muted">average per day</div></div>
+        </div>
+        <section class="box">
+          <h2>Wait by arrival time, in minutes</h2>
+          <div style="display:flex;flex-wrap:wrap;gap:20px;font-size:16px">
+            <span style="color:#FF9A8B">Dashed: current setup</span>
+            <span style="color:var(--open)" id="solid-name"></span>
+            <span class="muted" id="ymax"></span>
+          </div>
+          <svg viewBox="0 0 760 280" width="100%" role="img" id="chart" aria-label="Line chart comparing waiting time by arrival time for the current setup and the selected option"></svg>
+        </section>
+      </div>
+    </div>
+
+    <section class="box" style="overflow-x:auto">
+      <h2>All options with these inputs</h2>
+      <table>
+        <thead><tr><th scope="col">Option</th><th scope="col">Average wait</th><th scope="col">Utilization</th><th scope="col">Longest queue</th><th scope="col">Meets wait target?</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </section>
+    <div class="muted" style="font-size:15px">Model assumptions: 30 simulated days per option, 15% priority students served first at one counter, extra cashier works 9:00 to 11:30. Arrival counts and the effect of each option are assumptions until the group replaces them with observed data. No emergencies or absences. Costs are not modelled.</div>
+  </main>
+</div>
+
+<script src="js/store.js"></script>
+<script src="js/seed.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/nav.js"></script>
+<script src="js/sim.js"></script>
+<script src="js/options.js"></script>
+<script>
+  TQ.drawStaffNav('simulation');
+  function $(id) { return document.getElementById(id); }
+
+  var inputs = TQ.simInputs();                                   // saved lab inputs
+  var target = Number(TQ.load().settings.targetWait) || 20;      // starts at the school target if set
+  var picked = 1;                                                // which option is shown in the tiles
+  var results = null;
+
+  // Put the saved values into the sliders.
+  function fillSliders() {
+    ['cashiers', 'service', 'demand', 'spread', 'faster'].forEach(function (k) { $(k).value = inputs[k]; });
+    $('target').value = target;
+  }
+
+  // Run the simulation again (4 options x 30 days). Only needed when an input changes.
+  function run() { results = TQ.runOptions(inputs); }
+
+  function render() {
+    $('v-cashiers').textContent = inputs.cashiers;
+    $('v-service').textContent = inputs.service + ' min';
+    $('v-demand').textContent = inputs.demand + '%';
+    $('v-spread').textContent = inputs.spread + '%';
+    $('v-faster').textContent = inputs.faster + '%';
+    $('v-target').textContent = target + ' min';
+
+    $('tabs').innerHTML = TQ.OPTIONS.map(function (o, i) {
+      return '<button type="button" class="tab" data-i="' + i + '" aria-pressed="' + (i === picked) + '">' + o.name + '</button>';
+    }).join('');
+
+    // Tiles for the picked option
+    var r = results[picked];
+    $('r-wait').textContent = Math.round(r.wait) + ' min';
+    $('r-range').textContent = 'Runs ranged ' + Math.round(r.low) + ' to ' + Math.round(r.high);
+    $('r-util').textContent = Math.round(r.util) + '%';
+    $('r-maxq').textContent = Math.round(r.maxQ);
+    $('r-served').textContent = Math.round(r.served);
+
+    // Chart: current setup (dashed) against the picked option (solid). 16 half hours from 8 AM.
+    var ymax = Math.ceil(Math.max.apply(null, [50].concat(results[0].slots, r.slots)) / 25) * 25;
+    function points(slots) {
+      return slots.map(function (w, k) { return (40 + k * 46.6).toFixed(0) + ',' + (250 - w / ymax * 230).toFixed(0); }).join(' ');
+    }
+    $('solid-name').textContent = 'Solid: ' + TQ.OPTIONS[picked].name;
+    $('ymax').textContent = 'Top of chart: ' + ymax + ' min';
+    $('chart').innerHTML =
+      '<path d="M30 20H750M30 80H750M30 140H750M30 200H750M30 250H750" stroke="#45418F" fill="none"></path>' +
+      '<polyline points="' + points(results[0].slots) + '" fill="none" stroke="#FF9A8B" stroke-width="3" stroke-dasharray="8 6"></polyline>' +
+      '<polyline points="' + points(r.slots) + '" fill="none" stroke="#5BE3B0" stroke-width="4" stroke-linejoin="round"></polyline>' +
+      '<g font-size="13" fill="#B9B8E0"><text x="28" y="272">8 AM</text><text x="212" y="272">10 AM</text><text x="400" y="272">12 NN</text><text x="592" y="272">2 PM</text><text x="708" y="272">3:30 PM</text><text x="4" y="254">0</text></g>';
+
+    // Table of all four options
+    $('rows').innerHTML = results.map(function (x, i) {
+      var meets = Math.round(x.wait) <= target;
+      return '<tr><td style="font-weight:700">' + TQ.OPTIONS[i].name + '</td><td>' + Math.round(x.wait) + ' min</td><td>' +
+        Math.round(x.util) + '%</td><td>' + Math.round(x.maxQ) + '</td><td style="font-weight:700;color:' +
+        (meets ? 'var(--open)' : '#FF9A8B') + '">' + (meets ? 'Yes' : 'No') + '</td></tr>';
+    }).join('');
+  }
+
+  // Moving a slider: rerun and redraw straight away; save when the slider is let go.
+  ['cashiers', 'service', 'demand', 'spread', 'faster'].forEach(function (k) {
+    $(k).addEventListener('input', function () { inputs[k] = Number(this.value); run(); render(); });
+    $(k).addEventListener('change', function () { TQ.saveSimInputs(inputs); });
+  });
+  $('target').addEventListener('input', function () { target = Number(this.value); render(); });  // no rerun needed
+
+  $('tabs').addEventListener('click', function (e) {
+    var b = e.target.closest('button');
+    if (b) { picked = Number(b.dataset.i); render(); }
+  });
+
+  $('reset').onclick = function () {
+    inputs = Object.assign({}, TQ.SIM_DEFAULTS);
+    TQ.saveSimInputs(inputs);
+    fillSliders(); run(); render();
+  };
+
+  fillSliders();
+  run();
+  render();
+</script>
+</body>
+</html>

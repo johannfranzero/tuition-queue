@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Find my queue number</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="phone" style="gap:20px">
+  <div>
+    <h1>Find my queue number</h1>
+    <div class="muted">National Teachers College</div>
+  </div>
+  <div class="muted" style="font-size:17px">Use this if you did not scan the code on your ticket.</div>
+  <div class="field">
+    <label for="qn">Queue number on your ticket</label>
+    <input id="qn" type="text" placeholder="e.g. R-110" autocomplete="off">
+  </div>
+  <div class="field">
+    <label for="sn">Your student number</label>
+    <input id="sn" type="text" inputmode="numeric" placeholder="e.g. 2024-00381" autocomplete="off">
+    <div class="muted" style="font-size:15px">We ask for both so no one else can cancel your place.</div>
+  </div>
+  <div class="error" role="alert" id="error" hidden></div>
+  <button type="button" class="go" id="go" disabled>Fill in both to continue</button>
+  <div class="disclaimer">No password needed. Class project prototype, not an official National Teachers College system.</div>
+</div>
+
+<script src="js/store.js"></script>
+<script src="js/seed.js"></script>
+<script src="js/ui.js"></script>
+<script>
+  function $(id) { return document.getElementById(id); }
+
+  // Accept "r110", "R110" or "R-110" -> "R-110"
+  function cleanQueueNo(text) {
+    var m = /^([RP])-?(\d{3})$/i.exec(text.trim());
+    return m ? m[1].toUpperCase() + '-' + m[2] : null;
+  }
+  // Accept "202400381" or "2024-00381" -> "2024-00381"
+  function cleanStudentNo(text) {
+    var digits = text.replace(/\D/g, '');
+    return digits.length === 9 ? TQ.formatStudentNo(digits) : null;
+  }
+
+  var found = null;   // the matching ticket, once both boxes match
+
+  function check() {
+    var no = cleanQueueNo($('qn').value);
+    var sn = cleanStudentNo($('sn').value);
+    found = null;
+    $('error').hidden = true;
+
+    if (no && sn) {
+      var t = TQ.getTicket(no);
+      // Both must belong together. The message doesn't say which one is wrong,
+      // so nobody can guess other students' numbers.
+      if (t && t.sn === sn) found = t;
+      else {
+        $('error').textContent = "We can't find that number today with that student number. Check your ticket, or get a number at the kiosk.";
+        $('error').hidden = false;
+      }
+    }
+    $('go').disabled = !found;
+    $('go').textContent = found ? 'Show my place' : 'Fill in both to continue';
+  }
+
+  $('qn').addEventListener('input', check);
+  $('sn').addEventListener('input', check);
+  $('go').onclick = function () { if (found) location.href = 'track.html?no=' + encodeURIComponent(found.no); };
+</script>
+</body>
+</html>

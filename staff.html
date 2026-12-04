@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Staff sign-in</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="css/style.css">
+<style>
+  .split { display: flex; flex-wrap: wrap; min-height: 100vh; }
+  .brand-side {
+    flex: 1 1 480px; max-width: 640px; padding: 64px; background: var(--deep);
+    display: flex; flex-direction: column; justify-content: center; gap: 32px;
+    --flap-w: 128px; --flap-h: 184px; --flap-size: 168px;
+  }
+  .brand-side .flaps { gap: 12px; }
+  .brand-side h1 { font-family: var(--font-tall); font-size: 76px; font-weight: 800; line-height: 1; }
+  .form-side { flex: 1 1 480px; padding: 64px 96px; display: flex; flex-direction: column; justify-content: center; gap: 18px; }
+  .form-side h2 { font-size: 34px; }
+  .role { text-decoration: none; padding: 26px 30px; border-radius: 18px; display: flex; flex-direction: column; gap: 4px; }
+  .role strong { font-size: 28px; }
+  .role span { font-size: 19px; }
+  .role.cashier { background: var(--light); color: var(--bg); }
+  .role.admin { background: var(--panel); color: #FFFFFF; }
+</style>
+</head>
+<body>
+<div class="split">
+  <div class="brand-side">
+    <div class="flaps"><span class="flap">N</span><span class="flap">T</span><span class="flap">C</span></div>
+    <div>
+      <h1>Tuition Queue</h1>
+      <div class="muted" style="font-size:24px">National Teachers College</div>
+    </div>
+  </div>
+  <div class="form-side">
+    <h2>Staff sign-in</h2>
+    <div class="muted" style="font-size:19px;margin-bottom:8px">For cashiers and administrators only. Students use the kiosk or their phone.</div>
+    <a href="cashier.html" class="role cashier"><strong>Cashier</strong><span>Call and complete queue numbers</span></a>
+    <a href="dashboard.html" class="role admin"><strong>Administrator</strong><span>Dashboard, counters, simulation and reports</span></a>
+    <div class="muted" style="margin-top:12px;font-size:17px">Demo only: pick a role to continue. A real system would check each staff member's account.</div>
+    <div class="muted" style="font-size:17px">Class project prototype. Not an official National Teachers College system.</div>
+  </div>
+</div>
+</body>
+</html>

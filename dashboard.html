@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="css/style.css">
+<style>
+  .grid-row { display: flex; flex-wrap: wrap; gap: 18px; }
+  .card { box-sizing: border-box; padding: 24px; border-radius: 24px; background: var(--panel); display: flex; flex-direction: column; gap: 12px; }
+  .card h2 { font-size: 20px; }
+  .card.chart { flex: 2 1 560px; min-width: 0; }
+  .card.chart h2 { font-size: 23px; }
+  .card.gauge { flex: 1 1 270px; align-items: center; text-align: center; }
+  .card.gauge h2 { font-size: 23px; }
+  .card.gauge a { margin-top: auto; text-decoration: none; font-weight: 700; padding: 13px 22px; border-radius: 12px; color: #FFFFFF; }
+  .card.light { flex: 1 1 230px; background: var(--light); color: var(--bg); }
+  .card.small { flex: 1 1 230px; }
+  .card.wide { flex: 2 1 420px; }
+  .card.half { flex: 1 1 400px; }
+  .dots { display: grid; grid-template-columns: repeat(16, minmax(0, 1fr)); gap: 8px; }
+  .dots span { aspect-ratio: 1; border-radius: 50%; background: var(--accent); }
+  .dots span.p { background: var(--priority); }
+  .bar-row { display: flex; align-items: center; gap: 12px; }
+  .bar-row > span:first-child { width: 150px; }
+  .bar { flex: 1; height: 16px; border-radius: 8px; background: var(--deep); }
+  .bar div { height: 16px; border-radius: 8px; background: var(--accent); }
+  .bar div.p { background: var(--priority); }
+  .levels { display: flex; gap: 4px; height: 44px; }
+  .levels div { border-radius: 10px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 24px; font-size: 18px; }
+</style>
+</head>
+<body>
+<div class="staff">
+  <nav id="staff-nav"></nav>
+  <main>
+    <div class="title-row">
+      <h1 class="page-title">Today at the cashier</h1>
+      <div class="muted" id="when"></div>
+    </div>
+
+    <div class="grid-row">
+      <section class="card chart">
+        <h2>Waiting time throughout the day, in minutes</h2>
+        <div class="muted" style="font-size:15px">Solid line is recorded today. Dashed is the forecast from the simulation, based on assumed arrivals. The shaded band is the morning peak.</div>
+        <svg viewBox="0 0 760 310" width="100%" role="img" id="chart"></svg>
+      </section>
+      <section class="card gauge" id="gauge">
+        <h2>Cashier utilization</h2>
+        <svg viewBox="0 0 200 200" width="200" height="200" role="img" id="gauge-svg"></svg>
+        <div style="font-size:18px;font-weight:600" id="gauge-text"></div>
+        <a href="counters.html" id="gauge-link">Manage counters</a>
+      </section>
+    </div>
+
+    <div class="grid-row">
+      <section class="card light">
+        <h2>Average waiting time</h2>
+        <div class="big-number" id="avg"></div>
+        <div id="target"></div>
+      </section>
+      <section class="card small">
+        <h2>Students served</h2>
+        <div class="big-number" style="color:var(--open)" id="served"></div>
+        <div class="muted" id="served-split"></div>
+      </section>
+      <section class="card wide">
+        <div class="line" style="align-items:center"><h2>Queue length</h2><strong class="tall" style="font-size:56px" id="qlen"></strong></div>
+        <div class="dots" role="img" id="dots"></div>
+        <div class="muted" id="dots-text"></div>
+      </section>
+    </div>
+
+    <div class="grid-row">
+      <section class="card half">
+        <h2>Utilization per counter</h2>
+        <div id="bars" style="display:flex;flex-direction:column;gap:14px"></div>
+      </section>
+      <section class="card half">
+        <h2>Waiting students by level</h2>
+        <div class="levels" role="img" id="levels"></div>
+        <div class="legend" id="legend"></div>
+        <div class="muted" id="service"></div>
+      </section>
+    </div>
+
+    <div class="muted" style="font-size:15px">Limitations: student arrivals vary from day to day. The forecast uses assumed arrival counts until the group replaces them with observed data. Forecasts do not include emergencies or cashier absences.</div>
+  </main>
+</div>
+
+<script src="js/store.js"></script>
+<script src="js/seed.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/nav.js"></script>
+<script src="js/sim.js"></script>
+<script>
+  TQ.drawStaffNav('dashboard');
+  function $(id) { return document.getElementById(id); }
+
+  // Forecast: the simulation's baseline day (4 cashiers, 5.65 min service, normal demand).
+  // It gives an average wait for each half hour from 8:00 AM. Worked out once, when the page opens.
+  var FORECAST = simulate({ cashiers: 4, service: 5.65, demand: 100, spread: 0, faster: 0, extra: false }).slots;
+
+  /* ---------- Line chart ----------
+     x: 8 AM (left, x=40) to 4 PM (right, x=740). y: 0 min at the bottom (y=280). */
+  function drawChart(data, now) {
+    var DAY_START = 8 * 60, DAY_END = 16 * 60;              // minutes after midnight
+    var nowMin = new Date(now).getHours() * 60 + new Date(now).getMinutes();
+    function x(min) { return 40 + (min - DAY_START) * 700 / (DAY_END - DAY_START); }
+
+    // Recorded: average wait of the students called in each half hour so far
+    var recorded = [];
+    for (var start = DAY_START; start < Math.min(nowMin, DAY_END); start += 30) {
+      var group = data.tickets.filter(function (t) {
+        if (!t.called) return false;
+        var d = new Date(t.called), m = d.getHours() * 60 + d.getMinutes();
+        return m >= start && m < start + 30;
+      });
+      if (group.length) {
+        var avg = group.reduce(function (s, t) { return s + (t.called - t.issued); }, 0) / group.length / TQ.MINUTE;
+        recorded.push({ min: start + 15, wait: avg });
+      }
+    }
+    // Forecast: the simulation's half hours that are still ahead of us
+    var forecast = FORECAST.map(function (w, k) { return { min: DAY_START + k * 30 + 15, wait: w }; })
+      .filter(function (p) { return p.min > nowMin; });
+
+    // Height of the chart: the highest value, rounded up to the next 20 (at least 80)
+    var top = Math.max(80, Math.ceil(Math.max.apply(null, recorded.concat(forecast).map(function (p) { return p.wait; }).concat([0])) / 20) * 20);
+    function y(w) { return 280 - w * 260 / top; }
+    function points(list) { return list.map(function (p) { return x(p.min).toFixed(0) + ',' + y(p.wait).toFixed(0); }).join(' '); }
+
+    var svg = '';
+    // Morning peak band, from Settings
+    var ps = TQ.parseClock(data.settings.peakStart), pe = TQ.parseClock(data.settings.peakEnd);
+    if (ps !== null && pe !== null && pe > ps) {
+      svg += '<rect x="' + x(ps) + '" y="20" width="' + (x(pe) - x(ps)) + '" height="260" rx="8" fill="#FFC53D" fill-opacity="0.14"></rect>';
+    }
+    // Grid lines and labels
+    svg += '<path d="M40 20H740M40 85H740M40 150H740M40 215H740M40 280H740" stroke="#45418F" fill="none"></path><g font-size="13" fill="#B9B8E0">';
+    [0, 1, 2, 3, 4].forEach(function (i) { svg += '<text x="8" y="' + (285 - i * 65) + '">' + (top * i / 4) + '</text>'; });
+    ['8 AM', '9 AM', '10 AM', '11 AM', '12 NN', '1 PM', '2 PM', '3 PM', '4 PM'].forEach(function (label, i) {
+      svg += '<text x="' + (x(DAY_START + i * 60) - 14) + '" y="302">' + label + '</text>';
+    });
+    svg += '</g>';
+    // Recorded line with shading, then the dashed forecast joined to it
+    if (recorded.length) {
+      var first = recorded[0], last = recorded[recorded.length - 1];
+      svg += '<polygon points="' + x(first.min) + ',280 ' + points(recorded) + ' ' + x(last.min) + ',280" fill="#8C8CFF" fill-opacity="0.3"></polygon>';
+      svg += '<polyline points="' + points(recorded) + '" fill="none" stroke="#C9C8FF" stroke-width="4" stroke-linejoin="round"></polyline>';
+    }
+    var dashed = (recorded.length ? [recorded[recorded.length - 1]] : []).concat(forecast);
+    svg += '<polyline points="' + points(dashed) + '" fill="none" stroke="#C9C8FF" stroke-width="3" stroke-dasharray="8 7"></polyline>';
+    // Mark the highest recorded wait
+    var label = 'No students called yet today.';
+    if (recorded.length) {
+      var high = recorded.reduce(function (a, b) { return b.wait > a.wait ? b : a; });
+      var hx = x(high.min), hy = y(high.wait);
+      var when = TQ.formatTime(new Date(2026, 11, 4, 0, high.min - 15).getTime());
+      label = 'Highest so far: ' + Math.round(high.wait) + ' min for students called from ' + when;
+      svg += '<circle cx="' + hx + '" cy="' + hy + '" r="8" fill="#FF6B57" stroke="#FFFFFF" stroke-width="3"></circle>';
+      svg += '<text x="' + Math.min(hx + 16, 560) + '" y="' + Math.max(hy - 18, 16) + '" font-size="15" font-weight="700" fill="#FFFFFF">' + Math.round(high.wait) + ' min at ' + when + '</text>';
+    }
+    $('chart').innerHTML = svg;
+    $('chart').setAttribute('aria-label', 'Waiting time through the day. ' + label);
+  }
+
+  /* ---------- Utilization ring ---------- */
+  function drawGauge(util, standbyOpen) {
+    var u = util === null ? 0 : util;
+    // Red when nearly full, marigold when busy, green when there is room.
+    var look = u >= 90 ? ['#FF6B57', '#2A0500'] : u >= 75 ? ['#FFC53D', '#2B1D00'] : ['#5BE3B0', '#06281C'];
+    $('gauge').style.background = look[0];
+    $('gauge').style.color = look[1];
+    $('gauge-link').style.background = look[1];
+    var length = 502.7 * u / 100;   // 502.7 = distance around a circle of radius 80
+    $('gauge-svg').innerHTML =
+      '<circle cx="100" cy="100" r="80" fill="none" stroke="' + look[1] + '" stroke-opacity="0.2" stroke-width="22"></circle>' +
+      '<circle cx="100" cy="100" r="80" fill="none" stroke="' + look[1] + '" stroke-width="22" stroke-dasharray="' + length.toFixed(1) + ' 502.7" transform="rotate(-90 100 100)"></circle>' +
+      '<text x="100" y="118" text-anchor="middle" font-family="Sofia Sans Extra Condensed" font-size="60" font-weight="800" fill="' + look[1] + '">' + Math.round(u) + '%</text>';
+    $('gauge-svg').setAttribute('aria-label', Math.round(u) + ' percent utilization');
+    $('gauge-text').textContent =
+      u >= 90 ? 'Near full capacity. Waits are still rising' + (standbyOpen ? ' even with Counter 5 open.' : ' and Counter 5 is on standby.') :
+      u >= 75 ? 'Busy, with a little room to spare.' : 'Cashiers have room for more students.';
+  }
+
+  function render() {
+    var data = TQ.load();
+    var s = TQ.stats();
+    var set = data.settings;
+
+    $('when').textContent = TQ.formatDate(s.now) + ', ' + TQ.formatTime(s.now) + '. Sample data.';
+    drawChart(data, s.now);
+    drawGauge(s.utilization, data.counters[4].open);
+
+    // Average wait, with the school's target if one was set in Settings
+    $('avg').textContent = s.avgWait === null ? 'n/a' : Math.round(s.avgWait) + ' min';
+    $('target').textContent = 'Today so far. Target: ' + (set.targetWait ? set.targetWait + ' min' : '[set by school]');
+
+    $('served').textContent = s.served;
+    $('served-split').textContent = s.servedRegular + ' regular and ' + s.servedPriority + ' priority';
+
+    // One dot per waiting student, priority in marigold. Red number at the warning level.
+    var waiting = TQ.waitingList('regular').length, pri = TQ.waitingList('priority').length;
+    $('qlen').textContent = s.waiting;
+    $('qlen').style.color = set.warnQueue && s.waiting >= Number(set.warnQueue) ? 'var(--warn)' : '';
+    $('dots').innerHTML = new Array(waiting + 1).join('<span></span>') + new Array(pri + 1).join('<span class="p"></span>');
+    $('dots').setAttribute('aria-label', s.waiting + ' students waiting: ' + waiting + ' regular and ' + pri + ' priority');
+    $('dots-text').textContent = 'One dot per waiting student: ' + waiting + ' regular, ' + pri + ' priority in marigold' +
+      (set.warnQueue && s.waiting >= Number(set.warnQueue) ? '. Warning level (' + set.warnQueue + ') reached.' : '');
+
+    // A bar per counter that has been open today
+    $('bars').innerHTML = s.counters.filter(function (c) { return c.utilization !== null; }).map(function (c) {
+      var u = Math.round(c.utilization);
+      var name = c.name + (c.lane === 'priority' ? ', priority' : '') + (c.open ? '' : ' (closed)');
+      return '<div class="bar-row"><span>' + name + '</span><div class="bar"><div class="' + (c.lane === 'priority' ? 'p' : '') +
+        '" style="width:' + u + '%"></div></div><strong>' + u + '%</strong></div>';
+    }).join('');
+
+    // Waiting students by level
+    var lv = s.waitingByLevel;
+    var colors = { 'College': '#C9C8FF', 'Senior High': '#8C8CFF', 'Junior High': '#5BE3B0' };
+    $('levels').innerHTML = TQ.LEVELS.map(function (name) {
+      return '<div style="flex:' + lv[name] + ';background:' + colors[name] + '"></div>';
+    }).join('');
+    $('levels').setAttribute('aria-label', TQ.LEVELS.map(function (n) { return n + ' ' + lv[n]; }).join(', '));
+    $('legend').innerHTML = TQ.LEVELS.map(function (name) {
+      return '<span style="color:' + (name === 'Senior High' ? '#A9A9FF' : colors[name]) + '"><strong>' + lv[name] + '</strong> ' + name + '</span>';
+    }).join('');
+
+    // Average service time, from every served student today
+    var served = data.tickets.filter(function (t) { return t.status === 'served'; });
+    var svc = served.reduce(function (a, t) { return a + (t.done - t.called); }, 0) / Math.max(served.length, 1) / TQ.MINUTE;
+    $('service').textContent = 'Average service time is about ' + svc.toFixed(1) + ' minutes per student.';
+  }
+
+  render();
+  TQ.onChange(render);
+  setInterval(render, 15000);
+</script>
+</body>
+</html>

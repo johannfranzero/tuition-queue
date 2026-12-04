@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Track my queue number</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="css/style.css">
+<style>
+  .card { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 24px; border-radius: 24px; background: var(--paper); color: var(--bg); text-align: center; }
+  .card .number { font-family: var(--font-tall); font-size: 112px; font-weight: 800; line-height: 1; }
+  .card .headline { font-size: 21px; font-weight: 700; }
+  .card.soon { background: var(--priority); color: var(--priority-ink); }
+  .card.now { background: var(--open); color: var(--open-ink); }
+  .card.over { background: var(--flap-top); color: #FFFFFF; }
+  .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .pair > div { padding: 16px; border-radius: 18px; background: var(--panel); }
+  .pair .tall { font-size: 48px; }
+  .serving { padding: 16px; border-radius: 18px; background: var(--deep); display: flex; flex-direction: column; gap: 6px; }
+  .serving .nums { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; font-family: var(--font-tall); font-size: 32px; font-weight: 800; }
+  .alert-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 48px; font-size: 17px; }
+  .alert-row input { width: 26px; height: 26px; accent-color: var(--open); }
+  .leave { font-size: 17px; font-weight: 700; min-height: 52px; border-radius: 14px; border: 2px solid var(--warn); background: transparent; color: #FF9A8B; }
+</style>
+</head>
+<body>
+<div class="phone">
+  <div>
+    <h1>My queue number</h1>
+    <div class="muted">National Teachers College</div>
+  </div>
+
+  <!-- Shown when the number can't be found in this browser's data -->
+  <div id="missing" hidden>
+    <div class="error" role="alert">We can't find that number today.</div>
+    <p class="muted">This class prototype keeps its data in one browser. If you scanned the code with your own phone, your phone can open this page but cannot see the queue on the demo laptop.</p>
+  </div>
+
+  <div id="found" style="display:flex;flex-direction:column;gap:16px">
+    <div class="card" id="card">
+      <div class="number" id="number"></div>
+      <div class="headline" aria-live="polite" id="headline"></div>
+    </div>
+    <div class="error" role="alert" id="alert" hidden></div>
+    <div class="pair">
+      <div><div class="muted">Ahead of you</div><div class="tall" id="ahead"></div></div>
+      <div><div class="muted">Estimated wait</div><div class="tall" id="eta"></div></div>
+    </div>
+    <div class="serving">
+      <strong>Now serving</strong>
+      <div class="nums" id="serving"></div>
+    </div>
+    <label class="alert-row"><span id="alert-label"></span><input type="checkbox" id="alert-on" checked></label>
+    <button type="button" class="leave" id="leave">Leave the queue</button>
+  </div>
+
+  <a href="find.html" style="display:flex;align-items:center;justify-content:center;min-height:44px;font-weight:700">Not your number? Find another</a>
+  <div class="disclaimer">Class project prototype, not an official National Teachers College system.</div>
+</div>
+
+<script src="js/store.js"></script>
+<script src="js/seed.js"></script>
+<script src="js/ui.js"></script>
+<script>
+  function $(id) { return document.getElementById(id); }
+
+  var NO = (TQ.param('no') || '').toUpperCase();   // track.html?no=R-110
+  var leaveTaps = 0;       // "Leave" needs two taps, so it isn't pressed by accident
+  var alerted = null;      // last alert stage shown: null, "soon" or "now"
+
+  function render() {
+    var t = NO ? TQ.getTicket(NO) : null;
+    $('missing').hidden = !!t;
+    $('found').hidden = !t;
+    if (!t) return;
+
+    var data = TQ.load();
+    var pri = t.lane === 'priority';
+    var alertAt = pri ? 2 : 5;            // alert when this many (or fewer) are ahead
+    var ahead = t.status === 'waiting' ? TQ.aheadOf(t.no) : 0;
+
+    // Card colour and message follow the ticket's status
+    var look = 'card', headline, eta;
+    if (t.status === 'waiting' && ahead > alertAt) { headline = 'You are in line'; }
+    else if (t.status === 'waiting') { look = 'card soon'; headline = 'Almost your turn. Head to the cashier area.'; }
+    else if (t.status === 'serving') { look = 'card now'; headline = 'Your turn. Proceed to Counter ' + t.counter + '.'; }
+    else if (t.status === 'served') { look = 'card over'; headline = 'Payment done. Thank you!'; }
+    else if (t.status === 'no-show') { look = 'card over'; headline = 'You were called but missed your turn. Please ask at the cashier.'; }
+    else { look = 'card over'; headline = 'You left the queue. Get a new number at the kiosk.'; }
+
+    if (t.status === 'waiting') {
+      var minutes = TQ.minutesFor(ahead, t.lane);
+      eta = minutes === null ? 'Closed' : minutes + ' min';
+    } else {
+      eta = t.status === 'serving' ? 'Now' : '-';
+    }
+
+    $('card').className = look;
+    $('number').textContent = t.no;
+    $('headline').textContent = headline;
+    $('ahead').textContent = t.status === 'waiting' ? ahead : '-';
+    $('eta').textContent = eta;
+
+    // Numbers at the open counters of this student's lane
+    var nums = data.counters
+      .filter(function (c) { return c.open && c.lane === t.lane && c.current; })
+      .map(function (c) { return '<span>' + c.current + '</span>'; });
+    $('serving').innerHTML = nums.join('') || '<span class="muted" style="font-size:18px">No one yet</span>';
+
+    // Alert (no SMS in this prototype: the phone buzzes if it can, and a banner shows)
+    $('alert-label').textContent = 'Alert me when ' + alertAt + ' students are ahead';
+    var stage = t.status === 'serving' ? 'now' : (t.status === 'waiting' && ahead <= alertAt) ? 'soon' : null;
+    if (stage && $('alert-on').checked) {
+      $('alert').textContent = stage === 'now' ? 'It is your turn now!' :
+        (ahead === 0 ? 'You are next.' : 'Only ' + ahead + ' ahead of you.') + ' Head to the cashier area.';
+      $('alert').hidden = false;
+      // Buzz once per stage. Phones only allow it after the student has tapped the page once.
+      var tapped = navigator.userActivation && navigator.userActivation.hasBeenActive;
+      if (stage !== alerted && tapped && navigator.vibrate) navigator.vibrate([300, 150, 300]);
+    } else {
+      $('alert').hidden = true;
+    }
+    alerted = stage;
+
+    // Only a waiting student can leave
+    $('leave').hidden = t.status !== 'waiting';
+    $('leave').textContent = leaveTaps === 1 ? 'Tap again to confirm leaving' : 'Leave the queue';
+  }
+
+  $('leave').onclick = function () {
+    leaveTaps += 1;
+    if (leaveTaps >= 2) { TQ.markLeft(NO); leaveTaps = 0; }
+    render();
+  };
+  $('alert-on').onchange = render;
+
+  render();
+  TQ.onChange(render);          // a cashier called someone: the page updates by itself
+  setInterval(render, 15000);
+</script>
+</body>
+</html>

@@ -1,0 +1,193 @@
+/* =========================================================
+   Tuition Queue: shared styles for every page.
+   Colors, fonts and shapes come from the screens in design/.
+   ========================================================= */
+
+/* Fonts from Google Fonts (needs internet; otherwise a plain sans-serif is used). */
+@import url("https://fonts.googleapis.com/css2?family=Sofia+Sans:wght@400;600;700&family=Sofia+Sans+Extra+Condensed:wght@700;800&display=swap");
+
+/* ---------- Color names (change a color here and it changes everywhere) ---------- */
+:root {
+  --bg: #14123A;          /* page background */
+  --deep: #0D0B2B;        /* darkest areas: menu, boards */
+  --panel: #1F1C52;       /* cards */
+  --row: #1B1849;         /* board rows */
+  --flap-top: #34307A;    /* top half of a flap tile */
+  --flap-bot: #2A2766;    /* bottom half of a flap tile */
+  --light: #C9C8FF;       /* light lavender */
+  --muted: #B9B8E0;       /* secondary text */
+  --border: #5A56B8;      /* outlines */
+  --accent: #8C8CFF;      /* bars and dots */
+  --paper: #F6F7FF;       /* ticket stub, first */
+  --paper-2: #D9DAF7;     /* ticket stub, others */
+  --priority: #FFC53D;    --priority-ink: #2B1D00;
+  --open: #5BE3B0;        --open-ink: #06281C;
+  --warn: #FF6B57;        --warn-ink: #2A0500;
+
+  --font: 'Sofia Sans', system-ui, sans-serif;
+  --font-tall: 'Sofia Sans Extra Condensed', 'Arial Narrow', sans-serif;
+}
+
+/* ---------- Basics ---------- */
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: #FFFFFF;
+  font-family: var(--font);
+}
+a { color: var(--light); }
+a:hover { color: #FFFFFF; }
+h1, h2, h3 { margin: 0; }
+button { font-family: inherit; cursor: pointer; }
+[hidden] { display: none !important; }   /* "hidden" must win over display: flex */
+
+.muted { color: var(--muted); }
+.tall { font-family: var(--font-tall); font-weight: 800; line-height: 1; }
+.page-title { font-family: var(--font-tall); font-size: 52px; font-weight: 800; line-height: 1; }
+
+/* ---------- Split-flap number tile (the "departure board" look) ----------
+   Use: <span class="flap">R</span>. Pages can resize it by setting
+   --flap-w, --flap-h and --flap-size on a parent. */
+.flap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--flap-w, 84px);
+  height: var(--flap-h, 122px);
+  border-radius: 8px;
+  background: linear-gradient(var(--flap-top) 50%, var(--flap-bot) 50%);
+  color: #FFFFFF;
+  font-family: var(--font-tall);
+  font-weight: 800;
+  font-size: var(--flap-size, 112px);
+  line-height: 1;
+  animation: flip .45s ease-out both;
+}
+.flap::after {                 /* the thin line across the middle */
+  content: "";
+  position: absolute;
+  left: 0; right: 0; top: 50%;
+  height: 3px;
+  background: var(--deep);
+}
+.flap.narrow { width: calc(var(--flap-w, 84px) * 0.52); }   /* for the dash */
+.flaps { display: flex; gap: 8px; }
+.flaps .flap:nth-child(2) { animation-delay: .06s; }
+.flaps .flap:nth-child(3) { animation-delay: .12s; }
+.flaps .flap:nth-child(4) { animation-delay: .18s; }
+.flaps .flap:nth-child(5) { animation-delay: .24s; }
+@keyframes flip { from { transform: rotateX(90deg); } to { transform: rotateX(0); } }
+@media (prefers-reduced-motion: reduce) { .flap { animation: none !important; } }
+
+/* ---------- Ticket stub (notched sides) ---------- */
+.stub {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  height: 64px;
+  padding: 0 28px;
+  border-radius: 10px;
+  background: var(--paper-2);
+  color: var(--bg);
+  -webkit-mask: radial-gradient(circle at 0 50%, transparent 11px, #000 12px) left/51% 100% no-repeat,
+                radial-gradient(circle at 100% 50%, transparent 11px, #000 12px) right/51% 100% no-repeat;
+          mask: radial-gradient(circle at 0 50%, transparent 11px, #000 12px) left/51% 100% no-repeat,
+                radial-gradient(circle at 100% 50%, transparent 11px, #000 12px) right/51% 100% no-repeat;
+}
+.stub.first { background: var(--paper); }
+.stub.priority { background: var(--priority); color: var(--priority-ink); }
+.stub { gap: 12px; }
+.stub .num { font-family: var(--font-tall); font-size: 46px; font-weight: 800; white-space: nowrap; }
+
+/* ---------- Staff page layout: menu on the left, content on the right ---------- */
+.staff { display: flex; flex-wrap: wrap; min-height: 100vh; }
+.side-nav {
+  flex: 1 1 200px;
+  background: var(--deep);
+  padding: 28px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 18px;
+  font-weight: 600;
+}
+.side-nav .brand { font-family: var(--font-tall); font-size: 32px; font-weight: 800; padding: 0 14px 22px; }
+.side-nav .brand small { display: block; font-family: var(--font); font-size: 15px; font-weight: 400; color: var(--muted); }
+.side-nav a { text-decoration: none; padding: 13px 14px; border-radius: 12px; }
+.side-nav a[aria-current="page"] { color: var(--bg); background: var(--light); }
+.side-nav a.board-link { color: var(--priority); }
+.side-nav a.signout { color: var(--muted); }
+.side-nav .disclaimer { margin-top: auto; padding: 14px; text-align: left; }
+
+.staff main {
+  flex: 999 1 560px;
+  min-width: 0;
+  padding: 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.title-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 8px; }
+.title-row .muted { font-size: 17px; }
+
+/* ---------- Cards and numbers ---------- */
+.panel { padding: 24px; border-radius: 24px; background: var(--panel); display: flex; flex-direction: column; gap: 10px; }
+.panel.deep { background: var(--deep); }
+.panel h2 { font-size: 20px; }
+.row-wrap { display: flex; flex-wrap: wrap; gap: 18px; }
+.row-wrap > * { flex: 1 1 230px; }
+.big-number { font-family: var(--font-tall); font-size: 96px; font-weight: 800; line-height: 1.1; }
+.line { display: flex; justify-content: space-between; gap: 12px; }
+
+/* ---------- Buttons ---------- */
+.btn {
+  font-size: 19px;
+  font-weight: 700;
+  min-height: 56px;
+  padding: 0 24px;
+  border-radius: 14px;
+  border: 2px solid transparent;
+}
+.btn-go      { background: var(--open); color: var(--open-ink); border: 0; }
+.btn-light   { background: var(--light); color: var(--bg); border: 0; }
+.btn-outline { background: transparent; color: #FFFFFF; border-color: var(--accent); }
+.btn-danger  { background: transparent; color: #FF9A8B; border-color: var(--warn); }
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+
+/* ---------- Queue number tags and status pills ---------- */
+.tag {
+  display: inline-block;
+  min-width: 78px;
+  text-align: center;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--bg);
+  font-family: var(--font-tall);
+  font-size: 30px;
+  font-weight: 800;
+  line-height: 1.1;
+}
+.tag.priority { background: var(--priority); color: var(--priority-ink); }
+
+.pill { display: inline-block; padding: 6px 14px; border-radius: 10px; font-size: 15px; font-weight: 700; background: var(--flap-top); color: #FFFFFF; }
+.pill.serving { background: var(--open); color: var(--open-ink); }
+.pill.served  { background: var(--light); color: var(--bg); }
+.pill.no-show, .pill.left { background: var(--warn); color: var(--warn-ink); }
+
+/* ---------- Phone pages (find, track, book): one narrow column ---------- */
+.phone { max-width: 430px; min-height: 100vh; margin: 0 auto; padding: 28px 22px; display: flex; flex-direction: column; gap: 16px; }
+.phone h1 { font-family: var(--font-tall); font-size: 42px; font-weight: 800; line-height: 1; }
+.phone .field { display: flex; flex-direction: column; gap: 8px; }
+.phone .field label, .phone .label { font-weight: 700; font-size: 18px; }
+.phone input[type=text] { font: 700 22px var(--font); padding: 14px 18px; border: 0; border-radius: 14px; background: #FFFFFF; color: var(--bg); width: 100%; }
+.phone input::placeholder { color: #6B6A92; }
+.phone .go { display: flex; align-items: center; justify-content: center; min-height: 60px; border-radius: 14px; border: 0; background: var(--open); color: var(--open-ink); font-size: 20px; font-weight: 700; text-decoration: none; width: 100%; }
+.phone .go:disabled { background: transparent; border: 2px solid var(--border); color: var(--muted); font-size: 18px; cursor: default; }
+.phone .error { padding: 14px 16px; border-radius: 14px; background: var(--warn); color: var(--warn-ink); font-weight: 700; }
+.phone .disclaimer { text-align: left; margin-top: auto; }
+
+/* ---------- "Class project" notice (required on every public page) ---------- */
+.disclaimer { font-size: 15px; color: var(--muted); text-align: center; }

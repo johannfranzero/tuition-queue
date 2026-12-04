@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reports and model record</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="css/style.css">
+<style>
+  .box { padding: 22px 24px; border-radius: 24px; background: var(--panel); display: flex; flex-direction: column; gap: 12px; }
+  .box h2 { font-size: 22px; }
+  .bars { display: flex; align-items: flex-end; gap: 8px; height: 220px; }
+  .bars > div { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; font-size: 14px; }
+  .bars .bar { width: 100%; border-radius: 6px 6px 0 0; background: var(--accent); }
+  .bars .bar.peak { background: var(--priority); }
+  .bars span { color: var(--muted); font-size: 12px; }
+  .two { display: flex; flex-wrap: wrap; gap: 18px; }
+  .two .box { flex: 1 1 440px; overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 17px; }
+  th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid #3A3683; }
+  th { color: var(--muted); }
+  .notes { padding: 22px 24px; border-radius: 24px; background: var(--deep); display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 20px; font-size: 17px; }
+  .notes h3 { margin: 0 0 4px; font-size: 18px; color: var(--light); }
+
+  /* "Export report" prints the page: hide the menu and the button, keep the colors. */
+  @media print {
+    #staff-nav, #export, #message { display: none !important; }
+    body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .staff main { padding: 0; }
+  }
+</style>
+</head>
+<body>
+<div class="staff">
+  <nav id="staff-nav"></nav>
+  <main>
+    <div class="title-row">
+      <div>
+        <h1 class="page-title">Reports and model record</h1>
+        <div class="muted" style="font-size:17px" id="sub"></div>
+      </div>
+      <div style="display:flex;align-items:center;gap:12px">
+        <span aria-live="polite" style="color:var(--open)" id="message"></span>
+        <button type="button" class="btn btn-go" id="export" style="min-height:50px;font-size:17px">Export report</button>
+      </div>
+    </div>
+
+    <section class="box">
+      <h2>Student arrival pattern, per half hour</h2>
+      <div class="muted" style="font-size:15px">Assumed sample counts used by the simulation. Marigold bars fall in the peak hours from Settings. Replace with counts the group collects.</div>
+      <div class="bars" role="img" id="bars"></div>
+    </section>
+
+    <div class="two">
+      <section class="box">
+        <h2>Validation: recorded and simulated wait</h2>
+        <div class="muted" style="font-size:15px">Recorded = today's tickets grouped by the half hour they got their number. Simulated = the current setup in the lab. Half hours with fewer than 10 called students are left out.</div>
+        <table>
+          <thead><tr><th scope="col">Arrival time</th><th scope="col">Recorded</th><th scope="col">Simulated</th><th scope="col">Difference</th></tr></thead>
+          <tbody id="valid"></tbody>
+        </table>
+        <div style="font-weight:700" id="avg-diff"></div>
+        <div class="muted">Acceptable difference: [set by your group]</div>
+      </section>
+      <section class="box">
+        <h2>Scenarios tested</h2>
+        <table>
+          <thead><tr><th scope="col">Scenario</th><th scope="col">What changes</th><th scope="col">Average wait</th></tr></thead>
+          <tbody id="scen"></tbody>
+        </table>
+        <div><a href="simulation.html" style="font-weight:700">Run these in the simulation lab</a></div>
+      </section>
+    </div>
+
+    <section class="notes">
+      <div><h3>Assumptions</h3><div>First come, first served within each lane. Priority students are 15% of arrivals. Service time differs by level. Arrival counts and option effects are assumed.</div></div>
+      <div><h3>Known limitations</h3><div>Arrivals vary by day. Emergencies and cashier absences are not modelled. Appointment and registration effects are assumed, not measured. The queue data is made-up sample data in one browser.</div></div>
+      <div><h3>Next refinements</h3><div>Collect real arrival counts. Time actual Junior High, Senior High and College payments. Add emergency cases if relevant.</div></div>
+    </section>
+    <div class="disclaimer" style="text-align:left">Class project prototype. Not an official National Teachers College system.</div>
+  </main>
+</div>
+
+<script src="js/store.js"></script>
+<script src="js/seed.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/nav.js"></script>
+<script src="js/sim.js"></script>
+<script src="js/options.js"></script>
+<script>
+  TQ.drawStaffNav('reports');
+  function $(id) { return document.getElementById(id); }
+
+  function render() {
+    var data = TQ.load();
+    var now = TQ.now();
+    var inputs = TQ.simInputs();
+    var results = TQ.runOptions(inputs);
+    $('sub').textContent = 'Sample data, ' + TQ.formatDate(now) + ', ' + TQ.formatTime(now) + '.';
+
+    // Arrival bars (ARRIVALS comes from sim.js). Slot k starts at 8:00 + 30k minutes.
+    var ps = TQ.parseClock(data.settings.peakStart), pe = TQ.parseClock(data.settings.peakEnd);
+    var most = Math.max.apply(null, ARRIVALS);
+    $('bars').innerHTML = ARRIVALS.map(function (n, k) {
+      var start = 8 * 60 + k * 30;
+      var peak = ps !== null && pe !== null && start >= ps && start < pe;
+      return '<div><strong>' + n + '</strong><div class="bar' + (peak ? ' peak' : '') + '" style="height:' + Math.round(n / most * 170) + 'px"></div><span>' + TQ.SLOT_LABELS[k] + '</span></div>';
+    }).join('');
+    var top = ARRIVALS.indexOf(most);
+    $('bars').setAttribute('aria-label', 'Assumed arrivals per half hour. Highest: ' + most + ' students at ' + TQ.SLOT_LABELS[top] + '.');
+
+    // Validation: for each half hour, the average wait of today's students who arrived then
+    // (and have already been called), next to the simulation's wait for the same half hour.
+    var rows = [], diffs = [];
+    TQ.SLOT_LABELS.forEach(function (label, k) {
+      var start = 8 * 60 + k * 30;
+      var group = data.tickets.filter(function (t) {
+        if (!t.called) return false;
+        var d = new Date(t.issued), m = d.getHours() * 60 + d.getMinutes();
+        return m >= start && m < start + 30;
+      });
+      if (group.length < 10) return;   // too few students to compare fairly
+      var recorded = group.reduce(function (s, t) { return s + (t.called - t.issued); }, 0) / group.length / TQ.MINUTE;
+      var simulated = results[0].slots[k];
+      var diff = Math.abs(recorded - simulated);
+      diffs.push(diff);
+      rows.push('<tr><td>' + label + '</td><td>' + Math.round(recorded) + ' min</td><td>' + Math.round(simulated) + ' min</td><td>' + Math.round(diff) + ' min</td></tr>');
+    });
+    $('valid').innerHTML = rows.join('') || '<tr><td colspan="4" class="muted">No called students yet today.</td></tr>';
+    $('avg-diff').textContent = diffs.length
+      ? 'Average difference: ' + (diffs.reduce(function (a, b) { return a + b; }, 0) / diffs.length).toFixed(1) + ' min'
+      : '';
+
+    // Scenarios tested, with the same inputs as the lab
+    $('scen').innerHTML = TQ.OPTIONS.map(function (o, i) {
+      return '<tr><td>' + o.name + '</td><td>' + o.what(inputs) + '</td><td>' + Math.round(results[i].wait) + ' min</td></tr>';
+    }).join('');
+  }
+
+  // Export: the browser's print window, where "Save as PDF" keeps a copy.
+  $('export').onclick = function () {
+    $('message').textContent = 'Choose "Save as PDF" in the print window to keep a copy.';
+    window.print();
+  };
+
+  render();
+  TQ.onChange(render);
+</script>
+</body>
+</html>

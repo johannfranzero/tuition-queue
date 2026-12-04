@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Book a payment time</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="css/style.css">
+<style>
+  .phone { gap: 14px; }
+  .grid { display: grid; gap: 8px; }
+  .grid.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .grid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pick {
+    font-size: 16px; font-weight: 700; min-height: 56px; border-radius: 12px;
+    border: 2px solid var(--border); background: transparent; color: #FFFFFF;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+  }
+  .pick small { font-size: 14px; font-weight: 400; }
+  .pick[aria-pressed="true"] { background: var(--light); border-color: var(--light); color: var(--bg); }
+  .pick.priority[aria-pressed="true"] { background: var(--priority); border-color: var(--priority); color: var(--priority-ink); }
+  .pick:disabled { background: var(--deep); border-color: var(--deep); color: #9391BE; cursor: default; }
+  .slot { min-height: 62px; }
+  .slot span { font-size: 18px; }
+  .note { padding: 12px 14px; border-radius: 12px; background: var(--panel); font-size: 16px; }
+  .confirm { padding: 28px; border-radius: 20px; background: var(--paper); color: var(--bg); display: flex; flex-direction: column; gap: 8px; text-align: center; font-size: 19px; }
+  .confirm .time { font-family: var(--font-tall); font-size: 64px; font-weight: 800; line-height: 1; }
+  .confirm .cut { border-top: 3px dashed #8D8CB8; padding-top: 10px; font-size: 16px; }
+  .outline { font-size: 18px; font-weight: 700; min-height: 54px; border-radius: 14px; border: 2px solid var(--light); background: transparent; color: #FFFFFF; }
+  .cancel { font-size: 17px; font-weight: 700; min-height: 52px; border-radius: 14px; border: 2px solid var(--warn); background: transparent; color: #FF9A8B; }
+</style>
+</head>
+<body>
+<div class="phone">
+  <div>
+    <h1>Book a payment time</h1>
+    <div class="muted">National Teachers College</div>
+  </div>
+
+  <!-- ===== The form ===== -->
+  <div id="form" style="flex:1;display:flex;flex-direction:column;gap:14px">
+    <div class="field">
+      <label for="sn">Your student number</label>
+      <input id="sn" type="text" inputmode="numeric" placeholder="e.g. 2024-00381" autocomplete="off">
+    </div>
+    <div class="note" id="existing" hidden></div>
+    <strong>Your level</strong>
+    <div class="grid three" id="levels" style="margin-top:-8px"></div>
+    <strong>Your lane</strong>
+    <div class="grid two" id="lanes" style="margin-top:-8px"></div>
+    <strong>Day</strong>
+    <div class="grid four" id="days" style="margin-top:-8px"></div>
+    <strong>Time</strong>
+    <div class="grid two" id="times" style="margin-top:-8px"></div>
+    <div class="error" role="alert" id="error" hidden></div>
+    <button type="button" class="go" id="book" style="margin-top:auto;min-height:58px;font-size:19px">Book this time</button>
+  </div>
+
+  <!-- ===== After booking ===== -->
+  <div id="done" hidden style="flex:1;display:flex;flex-direction:column;gap:16px">
+    <div class="note" id="moved" hidden></div>
+    <div class="confirm">
+      <strong>Appointment booked</strong>
+      <div class="time" id="d-time"></div>
+      <div style="font-weight:700" id="d-day"></div>
+      <div id="d-sn"></div>
+      <div id="d-kind"></div>
+      <div class="cut" id="d-tip"></div>
+    </div>
+    <button type="button" class="outline" id="change" style="margin-top:auto">Change my time</button>
+    <button type="button" class="cancel" id="cancel">Cancel my booking</button>
+  </div>
+
+  <div class="disclaimer">No password needed. Sample bookings. Class project prototype, not an official National Teachers College system.</div>
+</div>
+
+<script src="js/store.js"></script>
+<script src="js/seed.js"></script>
+<script src="js/ui.js"></script>
+<script>
+  function $(id) { return document.getElementById(id); }
+
+  // What is picked on the form. Day and time start where the design starts.
+  var choice = { level: 'College', lane: 'regular', day: 'Mon 7', time: '1:00 PM' };
+  var cancelTaps = 0;
+
+  // "202400381" or "2024-00381" -> "2024-00381"; null if it isn't 9 digits
+  function studentNo() {
+    var digits = $('sn').value.replace(/\D/g, '');
+    return digits.length === 9 ? TQ.formatStudentNo(digits) : null;
+  }
+
+  // One button helper for every choice group
+  function button(group, value, label, extraClass, disabled, small) {
+    return '<button type="button" class="pick ' + (extraClass || '') + '" data-group="' + group + '" data-value="' + value + '"' +
+      ' aria-pressed="' + (choice[group] === value) + '"' + (disabled ? ' disabled' : '') + '>' +
+      (small !== undefined ? '<span>' + label + '</span><small>' + small + '</small>' : label) + '</button>';
+  }
+
+  function drawForm() {
+    $('levels').innerHTML = TQ.LEVELS.slice().reverse().map(function (lv) { return button('level', lv, lv); }).join('');
+    $('lanes').innerHTML = button('lane', 'regular', 'Regular') + button('lane', 'priority', 'Priority', 'priority', false, 'PWD, pregnant, senior. Bring proof.');
+    $('days').innerHTML = TQ.BOOKING_DAYS.map(function (d) { return button('day', d, d); }).join('');
+
+    // Time slots: places left for the chosen day. A full slot can't be picked.
+    var sn = studentNo();
+    var mine = sn ? TQ.findBooking(sn) : null;
+    $('times').innerHTML = TQ.BOOKING_TIMES.map(function (t) {
+      var left = TQ.placesLeft(choice.day, t);
+      var isMine = mine && mine.day === choice.day && mine.time === t;
+      return button('time', t, t, 'slot', left === 0 && !isMine, isMine ? 'Your booking' : left === 0 ? 'Full' : left + ' places left');
+    }).join('');
+
+    // A student who already booked sees it, and can cancel it here too
+    $('existing').hidden = !mine;
+    if (mine) {
+      $('existing').innerHTML = 'You already booked <strong>' + mine.day + ', ' + mine.time + '</strong>. Booking again moves it. ' +
+        '<button type="button" class="cancel" id="cancel-existing" style="min-height:40px;padding:0 12px;margin-top:8px;font-size:15px">' +
+        (cancelTaps === 1 ? 'Tap again to cancel it' : 'Cancel it') + '</button>';
+    }
+  }
+
+  // Clicks on any choice button
+  $('form').addEventListener('click', function (e) {
+    var b = e.target.closest('button');
+    if (!b) return;
+    if (b.id === 'cancel-existing') { cancel(); return; }
+    if (!b.dataset.group) return;
+    choice[b.dataset.group] = b.dataset.value;
+    // Changing day may leave a full time picked; the Book button will say so.
+    $('error').hidden = true;
+    drawForm();
+  });
+  $('sn').addEventListener('input', function () { cancelTaps = 0; drawForm(); });
+
+  $('book').onclick = function () {
+    var sn = studentNo();
+    if (!sn) { showError('Enter your 9-digit student number, like 2024-00381.'); return; }
+    var result = TQ.book(sn, choice.level, choice.lane, choice.day, choice.time);
+    if (result.error) { showError(result.error); return; }
+    showDone(result.booking, result.moved);
+  };
+
+  function showError(text) { $('error').textContent = text; $('error').hidden = false; }
+
+  function showDone(b, moved) {
+    $('form').hidden = true;
+    $('done').hidden = false;
+    $('moved').hidden = !moved;
+    if (moved) $('moved').textContent = 'Your earlier booking for ' + moved.day + ', ' + moved.time + ' was moved to this time.';
+    $('d-time').textContent = b.time;
+    $('d-day').textContent = b.day + ', December 2026';
+    $('d-sn').textContent = 'Student no. ' + b.sn;
+    $('d-kind').textContent = b.level + ', ' + (b.lane === 'priority' ? 'Priority' : 'Regular') + ' lane';
+    $('d-tip').textContent = 'Arrive 10 minutes early with your assessment form.' + (b.lane === 'priority' ? ' Bring proof for the priority lane.' : '');
+    cancelTaps = 0;
+    $('cancel').textContent = 'Cancel my booking';
+  }
+
+  // Cancel takes two taps, so it isn't pressed by accident.
+  function cancel() {
+    cancelTaps += 1;
+    if (cancelTaps < 2) {
+      if ($('done').hidden) drawForm(); else $('cancel').textContent = 'Tap again to confirm cancelling';
+      return;
+    }
+    var b = TQ.cancelBooking(studentNo());
+    cancelTaps = 0;
+    $('done').hidden = true;
+    $('form').hidden = false;
+    drawForm();
+    $('error').hidden = false;
+    $('error').style.background = 'var(--open)';
+    $('error').style.color = 'var(--open-ink)';
+    $('error').textContent = b ? 'Booking for ' + b.day + ', ' + b.time + ' cancelled.' : 'No booking to cancel.';
+  }
+  $('cancel').onclick = cancel;
+
+  $('change').onclick = function () {
+    $('done').hidden = true;
+    $('form').hidden = false;
+    drawForm();
+  };
+
+  // Put any message colour back to the red error look when the form changes again
+  function resetErrorLook() { $('error').style.background = ''; $('error').style.color = ''; }
+  $('form').addEventListener('click', resetErrorLook, true);
+  $('sn').addEventListener('input', resetErrorLook);
+
+  drawForm();
+  TQ.onChange(function () { if (!$('form').hidden) drawForm(); });   // places left change when others book
+</script>
+</body>
+</html>

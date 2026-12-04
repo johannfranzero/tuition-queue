@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tuition Queue: class prototype</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="css/style.css">
+<style>
+  .launch { max-width: 1100px; margin: 0 auto; padding: 40px 32px; display: flex; flex-direction: column; gap: 28px; }
+  .launch h1 { font-family: var(--font-tall); font-size: 64px; font-weight: 800; line-height: 1; }
+  .groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; }
+  .group { padding: 24px; border-radius: 24px; background: var(--panel); display: flex; flex-direction: column; gap: 10px; }
+  .group h2 { font-size: 24px; }
+  .group a { display: flex; flex-direction: column; gap: 2px; padding: 14px 18px; border-radius: 14px; background: var(--deep); text-decoration: none; color: #FFFFFF; }
+  .group a strong { font-size: 19px; }
+  .group a span { color: var(--muted); font-size: 15px; }
+  .group a:hover { outline: 2px solid var(--light); }
+  .group.public h2 { color: var(--priority); }
+  .group.student h2 { color: var(--open); }
+  .tips { padding: 20px 24px; border-radius: 20px; border: 2px solid var(--border); font-size: 17px; display: flex; flex-direction: column; gap: 6px; }
+</style>
+</head>
+<body>
+<div class="launch">
+  <div>
+    <div class="flaps" style="--flap-w:56px;--flap-h:80px;--flap-size:72px;margin-bottom:18px"><span class="flap">N</span><span class="flap">T</span><span class="flap">C</span></div>
+    <h1>Tuition Queue Management System</h1>
+    <div class="muted" style="font-size:19px;margin-top:6px">Modeling and Simulation final project: reducing the wait before tuition fee payment. Demo launcher.</div>
+  </div>
+
+  <div class="groups">
+    <section class="group student">
+      <h2>Students</h2>
+      <a href="kiosk.html"><strong>Kiosk</strong><span>Get a queue number and ticket</span></a>
+      <a href="find.html"><strong>Find my number</strong><span>Phone page</span></a>
+      <a href="track.html?no=R-082"><strong>Track a number</strong><span>Phone page, opened for sample R-082</span></a>
+      <a href="book.html"><strong>Book a payment time</strong><span>Phone page</span></a>
+    </section>
+    <section class="group public">
+      <h2>Public displays</h2>
+      <a href="board.html"><strong>Now serving board</strong><span>Main display for the office TV</span></a>
+      <a href="priority.html"><strong>Priority counter</strong><span>Counter 4 display</span></a>
+    </section>
+    <section class="group">
+      <h2>Staff</h2>
+      <a href="staff.html"><strong>Staff sign-in</strong><span>Demo roles, no password</span></a>
+      <a href="cashier.html"><strong>Cashier station</strong><span>Call and complete numbers</span></a>
+      <a href="dashboard.html"><strong>Dashboard</strong><span>Today's figures</span></a>
+      <a href="queue.html"><strong>Queue list</strong><span>Everyone waiting and being served</span></a>
+      <a href="counters.html"><strong>Counters</strong><span>Open and close counters</span></a>
+      <a href="simulation.html"><strong>Simulation lab</strong><span>30 simulated days per option</span></a>
+      <a href="scenarios.html"><strong>Scenarios</strong><span>Compare the options</span></a>
+      <a href="reports.html"><strong>Reports</strong><span>Validation and model record</span></a>
+      <a href="settings.html"><strong>Settings</strong><span>Includes Reset demo data</span></a>
+    </section>
+  </div>
+
+  <div class="tips">
+    <strong>How to demo</strong>
+    <span>Open the kiosk, the board and the cashier station in separate windows of the same browser. They stay in step.</span>
+    <span>Data is saved in this browser only. A phone or another computer has its own separate copy.</span>
+    <span>Start over any time with Settings, then Reset demo data. The demo clock starts at 10:15 AM, Friday, December 4, 2026.</span>
+  </div>
+  <div class="disclaimer" style="text-align:left">Class project prototype. Not an official National Teachers College system. All student numbers are made up; no real payments.</div>
+</div>
+</body>
+</html>

@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Settings</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="css/style.css">
+<style>
+  .groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 18px; font-size: 18px; }
+  .groups section { padding: 24px; border-radius: 24px; background: var(--panel); display: flex; flex-direction: column; gap: 8px; }
+  .groups h2 { font-size: 22px; }
+  label { display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: 48px; }
+  input[type=text] { font: 600 17px var(--font); width: 170px; padding: 10px 14px; border: 2px solid transparent; border-radius: 10px; background: #FFFFFF; color: var(--bg); }
+  input[type=text][aria-invalid="true"] { border-color: var(--warn); }
+  input[type=checkbox] { width: 26px; height: 26px; accent-color: var(--open); }
+  .note { color: var(--muted); font-size: 16px; }
+  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
+  .reset-box { padding: 20px 24px; border-radius: 20px; border: 2px solid var(--warn); display: flex; flex-wrap: wrap; align-items: center; gap: 16px; justify-content: space-between; }
+</style>
+</head>
+<body>
+<div class="staff">
+  <nav id="staff-nav"></nav>
+  <main>
+    <h1 class="page-title">Settings</h1>
+    <div class="groups" id="groups"></div>
+    <div class="actions">
+      <button type="button" class="btn btn-go" id="save" style="padding:0 32px">Save settings</button>
+      <span aria-live="polite" style="font-weight:700" id="message"></span>
+    </div>
+    <div class="reset-box">
+      <div>
+        <h2 style="font-size:22px">Reset demo data</h2>
+        <div class="note">Puts back the sample morning: 10:15 AM, 98 served, 32 waiting. Every screen updates. Settings go back to their sample values too.</div>
+      </div>
+      <button type="button" class="btn btn-danger" id="reset">Reset demo data</button>
+    </div>
+  </main>
+</div>
+
+<script src="js/store.js"></script>
+<script src="js/seed.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/nav.js"></script>
+<script>
+  TQ.drawStaffNav('settings');
+  function $(id) { return document.getElementById(id); }
+
+  /* Each text field: [setting name, label, kind, hint when empty]
+     kind "time" must look like 9:00 AM, "number" must be a number, "optional" may also be blank. */
+  var GROUPS = [
+    { title: 'Office hours', note: '', fields: [
+      ['opens', 'Opens', 'time'], ['closes', 'Stops issuing numbers', 'time'],
+      ['peakStart', 'Peak starts', 'time'], ['peakEnd', 'Peak ends', 'time'] ] },
+    { title: 'Average service time', note: 'Sample values. Replace with timed payments. The first one is used for every wait estimate.', fields: [
+      ['avgService', 'All students, minutes', 'number'],
+      ['svc-Junior High', 'Junior High, minutes', 'number'],
+      ['svc-Senior High', 'Senior High, minutes', 'number'],
+      ['svc-College', 'College, minutes', 'number'] ] },
+    { title: 'School targets and budget', note: 'Leave blank until your school sets them.', fields: [
+      ['targetWait', 'Target average wait', 'optional', 'minutes'],
+      ['targetUtil', 'Target utilization', 'optional', 'percent'],
+      ['budget', 'Budget for improvements', 'optional', 'amount'],
+      ['warnQueue', 'Warn when queue reaches', 'number'] ] }
+  ];
+  var CHECKS = [
+    ['pwd', 'Persons with disability'],
+    ['pregnant', 'Pregnant students or parents'],
+    ['senior', 'Senior citizens paying for a student'],
+    ['helpRegular', 'Priority counter helps regular lane when idle']
+  ];
+
+  // Service time by level is stored in its own small object; "svc-College" points into it.
+  function getValue(s, key) {
+    return key.indexOf('svc-') === 0 ? s.serviceByLevel[key.slice(4)] : s[key];
+  }
+
+  // Draw the form from the saved settings.
+  function drawForm() {
+    var s = TQ.load().settings;
+    var html = GROUPS.map(function (g) {
+      return '<section><h2>' + g.title + '</h2>' + g.fields.map(function (f) {
+        return '<label>' + f[1] + '<input type="text" id="f-' + f[0] + '" value="' + getValue(s, f[0]) + '" placeholder="' + (f[3] || '') + '"></label>';
+      }).join('') + (g.note ? '<div class="note">' + g.note + '</div>' : '') + '</section>';
+    }).join('');
+    html += '<section><h2 style="color:var(--priority)">Priority lane eligibility</h2>' + CHECKS.map(function (c) {
+      return '<label>' + c[1] + '<input type="checkbox" id="c-' + c[0] + '"' + (s.priority[c[0]] ? ' checked' : '') + '></label>';
+    }).join('') + '</section>';
+    $('groups').innerHTML = html;
+  }
+
+  // Check every field, then save. Wrong fields get a red border and nothing is saved.
+  $('save').onclick = function () {
+    var changes = { serviceByLevel: {}, priority: {} };
+    var problems = [];
+    GROUPS.forEach(function (g) {
+      g.fields.forEach(function (f) {
+        var input = $('f-' + f[0]);
+        var text = input.value.trim();
+        var ok = f[2] === 'time' ? TQ.parseClock(text) !== null
+               : f[2] === 'number' ? text !== '' && Number(text) > 0
+               : text === '' || Number(text) >= 0;
+        input.setAttribute('aria-invalid', String(!ok));
+        if (!ok) { problems.push(f[1]); return; }
+        var value = f[2] === 'time' ? text.toUpperCase() : (text === '' ? '' : Number(text));
+        if (f[0].indexOf('svc-') === 0) changes.serviceByLevel[f[0].slice(4)] = value;
+        else changes[f[0]] = value;
+      });
+    });
+    CHECKS.forEach(function (c) { changes.priority[c[0]] = $('c-' + c[0]).checked; });
+
+    var msg = $('message');
+    if (problems.length) {
+      msg.style.color = '#FF9A8B';
+      msg.textContent = 'Please fix: ' + problems.join(', ') + '. Times look like 9:00 AM; the others are numbers.';
+      return;
+    }
+    TQ.saveSettings(changes);
+    msg.style.color = 'var(--open)';
+    msg.textContent = 'Saved. Every screen now uses these settings.';
+  };
+
+  $('reset').onclick = function () {
+    if (!confirm('Reset all demo data? Every ticket issued today is replaced by the sample morning.')) return;
+    TQ.resetDemo();
+    drawForm();
+    $('message').style.color = 'var(--open)';
+    $('message').textContent = 'Demo data reset to 10:15 AM.';
+  };
+
+  drawForm();
+</script>
+</body>
+</html>

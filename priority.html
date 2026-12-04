@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Priority counter</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="css/style.css">
+<style>
+  /* The whole priority screen is marigold. */
+  body { background: var(--priority); color: var(--priority-ink); }
+  a { color: #FFFFFF; }
+  a:hover { color: #FFE7AE; }
+
+  .screen {
+    height: 100vh; min-height: 640px;
+    display: flex; flex-direction: column; gap: 28px;
+    padding: 36px 48px;
+    --flap-h: min(236px, 28vh); --flap-w: calc(var(--flap-h) * 0.64); --flap-size: calc(var(--flap-h) * 0.92);
+  }
+  .head { display: flex; justify-content: space-between; align-items: center; }
+  .head h1 { font-family: var(--font-tall); font-size: 60px; font-weight: 800; line-height: 1; }
+  .clock { font-family: var(--font-tall); font-size: 56px; font-weight: 800; }
+
+  .body { flex: 1; display: flex; gap: 40px; min-height: 0; }
+  .serving {
+    flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 32px;
+    border-radius: 28px; background: var(--deep); color: #FFFFFF;
+  }
+  .serving .label { font-size: 34px; font-weight: 600; color: var(--priority); }
+  .serving .flaps { gap: 14px; }
+  .serving .go { font-size: 28px; }
+
+  .side { width: 440px; display: flex; flex-direction: column; gap: 18px; }
+  .side h2 { font-size: 28px; }
+  .stubs { display: flex; flex-direction: column; gap: 9px; }
+  .stub { height: 66px; padding: 0 30px; background: #FFE7AE; color: var(--priority-ink); }
+  .stub.first { background: #FFFFFF; }
+  .stub .num { font-size: 48px; }
+  .stub .when { font-size: 20px; }
+  .stub.first .when { font-weight: 700; }
+  .rules { display: flex; flex-direction: column; gap: 12px; padding: 22px 26px; border-radius: 20px; border: 3px solid var(--priority-ink); font-size: 21px; }
+  .rules h2 { font-size: 26px; }
+  .rules div { font-weight: 600; }
+  .back { margin-top: auto; text-decoration: none; text-align: center; padding: 16px; border-radius: 14px; background: var(--priority-ink); font-weight: 700; font-size: 20px; }
+  .note { font-size: 15px; }
+</style>
+</head>
+<body>
+<div class="screen">
+  <div class="head">
+    <div>
+      <h1>Priority lane, Counter 4</h1>
+      <div style="font-size:21px">National Teachers College Cashier's Office</div>
+    </div>
+    <div class="clock" id="time"></div>
+  </div>
+
+  <div class="body">
+    <div class="serving">
+      <div class="label">Now serving</div>
+      <div class="flaps" id="flaps"></div>
+      <div class="go" id="go"></div>
+    </div>
+    <div class="side">
+      <h2>Next priority numbers</h2>
+      <div class="stubs" id="next"></div>
+      <div class="rules" id="rules"></div>
+      <a href="board.html" class="back">Back to all counters</a>
+      <div class="note">Class project prototype. Not an official National Teachers College system.</div>
+    </div>
+  </div>
+</div>
+
+<script src="js/store.js"></script>
+<script src="js/seed.js"></script>
+<script src="js/ui.js"></script>
+<script>
+  var PRIORITY_COUNTER = 4;
+
+  function render() {
+    var data = TQ.load();
+    var counter = data.counters.find(function (c) { return c.id === PRIORITY_COUNTER; });
+
+    // Big number in the middle
+    var ticket = counter.current ? TQ.getTicket(counter.current) : null;
+    TQ.showFlaps(document.getElementById('flaps'), ticket, '<span style="font-size:40px;color:var(--muted)">&mdash;</span>');
+    document.getElementById('go').textContent =
+      !counter.open ? 'Counter 4 is closed. Please watch the main board.' :
+      ticket ? 'Please proceed to Counter 4' : 'Counter 4 is open';
+
+    // Next four priority numbers with their wait
+    var waiting = TQ.waitingList('priority').slice(0, 4);
+    document.getElementById('next').innerHTML = waiting.length ? waiting.map(function (t, i) {
+      var minutes = TQ.minutesFor(i + 1, 'priority');
+      return '<div class="stub' + (i === 0 ? ' first' : '') + '"><span class="num">' + t.no + '</span>' +
+        '<span class="when">' + (minutes === null ? '' : 'about ' + minutes + ' min') + '</span></div>';
+    }).join('') : '<div style="font-size:20px">No one is waiting in the priority lane.</div>';
+
+    // Who can use this lane: follows the checkboxes in Settings
+    var p = data.settings.priority;
+    var rules = '<h2>Who can use this lane</h2>';
+    if (p.pwd) rules += '<div>Persons with disability (PWD)</div>';
+    if (p.pregnant) rules += '<div>Pregnant students or parents</div>';
+    if (p.senior) rules += '<div>Senior citizens paying for a student</div>';
+    rules += '<div style="font-size:18px;font-weight:400">Show your ID or proof at the counter.</div>';
+    document.getElementById('rules').innerHTML = rules;
+
+    drawClock();
+  }
+
+  function drawClock() {
+    document.getElementById('time').textContent = TQ.formatTime(TQ.now());
+  }
+
+  render();
+  TQ.onChange(render);
+  setInterval(drawClock, 1000);
+  setInterval(render, 15000);
+</script>
+</body>
+</html>

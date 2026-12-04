@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Counter management</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="css/style.css">
+<style>
+  .totals { display: flex; flex-wrap: wrap; gap: 40px; padding: 20px 28px; border-radius: 24px; background: var(--deep); }
+  .totals .tall { font-size: 64px; line-height: 1.1; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; }
+  /* Each counter card looks like a booth: rounded top, a lamp showing Open or Closed */
+  .booth { display: flex; flex-direction: column; border-radius: 100px 100px 20px 20px; overflow: hidden; background: var(--panel); }
+  .booth .top { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 36px 12px 22px; background: var(--light); color: var(--bg); }
+  .booth.priority .top { background: var(--priority); color: var(--priority-ink); }
+  .booth.closed .top { background: var(--flap-top); color: #FFFFFF; }
+  .booth .num { font-family: var(--font-tall); font-size: 84px; font-weight: 800; line-height: 1; }
+  .booth .lamp { padding: 4px 16px; border-radius: 20px; background: var(--deep); color: var(--open); font-weight: 700; }
+  .booth.closed .lamp { color: #FF8B7B; }
+  .booth .gap { height: 12px; background: var(--deep); }
+  .booth .info { flex: 1; display: flex; flex-direction: column; gap: 10px; padding: 18px; }
+  .booth h2 { font-size: 24px; }
+  .booth .type { min-height: 44px; color: var(--light); font-weight: 600; }
+  .booth.priority .type { color: var(--priority); }
+  .booth button { margin-top: 8px; font-size: 17px; font-weight: 700; min-height: 52px; border-radius: 12px; border: 2px solid var(--border); background: transparent; color: #FFFFFF; }
+  .booth.closed button { border-color: var(--open); background: var(--open); color: var(--open-ink); }
+  .tip { padding: 20px 24px; border-radius: 20px; border: 2px solid var(--priority); font-size: 18px; }
+</style>
+</head>
+<body>
+<div class="staff">
+  <nav id="staff-nav"></nav>
+  <main style="gap:24px">
+    <div class="title-row">
+      <h1 class="page-title">Counter management</h1>
+      <div class="muted">Sample data</div>
+    </div>
+    <div class="totals">
+      <div><div class="muted">Active cashiers</div><div class="tall" id="active"></div></div>
+      <div><div class="muted">Regular counters open</div><div class="tall" id="regular"></div></div>
+      <div><div class="muted">Priority counters open</div><div class="tall" style="color:var(--priority)" id="priority"></div></div>
+    </div>
+    <div class="cards" id="cards"></div>
+    <div aria-live="polite" style="color:var(--open);font-weight:700;min-height:24px" id="message"></div>
+    <div class="tip" id="tip"></div>
+  </main>
+</div>
+
+<script src="js/store.js"></script>
+<script src="js/seed.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/nav.js"></script>
+<script>
+  TQ.drawStaffNav('counters');
+  function $(id) { return document.getElementById(id); }
+
+  function render() {
+    var data = TQ.load();
+    var stats = TQ.stats();
+
+    var open = data.counters.filter(function (c) { return c.open; });
+    var priorityOpen = open.filter(function (c) { return c.lane === 'priority'; }).length;
+    $('active').textContent = open.length + ' of ' + data.counters.length;
+    $('regular').textContent = open.length - priorityOpen;
+    $('priority').textContent = priorityOpen;
+
+    $('cards').innerHTML = data.counters.map(function (c) {
+      var st = stats.counters.find(function (x) { return x.id === c.id; });
+      var pri = c.lane === 'priority';
+      var type = pri ? 'Priority lane' : c.standby ? 'Regular lane, peak standby' : 'Regular lane';
+      // Utilization: "Closed" when closed, "Starting" until the counter has served someone
+      var util = !c.open ? 'Closed' : st.served === 0 ? 'Starting' : Math.round(st.utilization) + '%';
+      return '<div class="booth' + (pri ? ' priority' : '') + (c.open ? '' : ' closed') + '">' +
+        '<div class="top"><div class="num">' + c.id + '</div><div class="lamp">' + (c.open ? 'Open' : 'Closed') + '</div></div>' +
+        '<div class="gap"></div>' +
+        '<div class="info">' +
+          '<h2>' + c.name + '</h2>' +
+          '<div class="type">' + type + '</div>' +
+          '<div class="muted">' + c.staff + '</div>' +
+          '<div class="line"><span>Now serving</span><strong>' + (c.current || '&mdash;') + '</strong></div>' +
+          '<div class="line"><span>Served</span><strong>' + st.served + '</strong></div>' +
+          '<div class="line"><span>Utilization</span><strong>' + util + '</strong></div>' +
+          '<button type="button" data-id="' + c.id + '">' + (c.open ? 'Close counter' : 'Open counter') + '</button>' +
+        '</div></div>';
+    }).join('');
+
+    // Suggestion box: the peak hours come from Settings
+    $('tip').innerHTML = '<strong style="color:var(--priority)">Suggestion:</strong> open Counter 5 during the ' +
+      data.settings.peakStart + ' to ' + data.settings.peakEnd +
+      ' peak. Test the effect in your simulation before recommending it.';
+  }
+
+  // Open or close a counter. Closing a busy counter asks first, because its student goes back to the line.
+  $('cards').addEventListener('click', function (e) {
+    var b = e.target.closest('button');
+    if (!b) return;
+    var c = TQ.load().counters.find(function (x) { return x.id === Number(b.dataset.id); });
+    if (c.open && c.current &&
+        !confirm(c.name + ' is serving ' + c.current + '. Closing it sends ' + c.current + ' back to the front of the line. Close anyway?')) return;
+    TQ.setCounterOpen(c.id, !c.open);
+    $('message').textContent = c.name + (c.open ? ' closed.' : ' opened. The cashier presses "Call next" at the station.');
+  });
+
+  render();
+  TQ.onChange(render);
+  setInterval(render, 15000);
+</script>
+</body>
+</html>
