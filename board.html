@@ -7,9 +7,11 @@
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="css/style.css">
 <style>
-  /* The board fills the whole screen (it is shown on a TV in the office). */
+  /* The board fills the whole screen (it is shown on a TV in the office).
+     min-height, not height: on a shorter screen the board grows and scrolls
+     instead of squeezing the "Next in line" column over the footer. */
   .board {
-    height: 100vh; min-height: 640px;
+    min-height: 100vh;
     display: flex; flex-direction: column; gap: 24px;
     padding: 28px 36px;
     /* flap tile size follows the screen height */
@@ -20,17 +22,17 @@
   .board-head .sub { font-size: 19px; color: var(--muted); }
   .clock { font-family: var(--font-tall); font-size: 52px; font-weight: 800; line-height: 1; text-align: right; }
 
-  .board-body { flex: 1; display: flex; gap: 28px; min-height: 0; }
+  .board-body { flex: 1; display: flex; gap: 28px; }   /* never shorter than what it holds */
   .counter-list { flex: 1; display: flex; flex-direction: column; gap: 12px; padding: 20px; border-radius: 24px; background: var(--deep); }
   .counter-row {
-    flex: 1; display: flex; align-items: center; gap: 24px;
+    flex: 1; min-height: calc(var(--flap-h) + 24px); display: flex; align-items: center; gap: 24px;
     padding: 0 24px; border-radius: 16px; background: var(--row);
     color: #FFFFFF; text-decoration: none;
   }
   .counter-row .name { width: 210px; display: flex; flex-direction: column; }
   .counter-row .name strong { font-size: 34px; }
   .counter-row .name span { font-size: 18px; color: var(--muted); }
-  .counter-row .state { margin-left: auto; display: flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 700; color: var(--open); }
+  .counter-row .state { margin-left: auto; display: flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 700; color: var(--open); white-space: nowrap; }
   .counter-row .state::before { content: ""; width: 14px; height: 14px; border-radius: 50%; background: currentColor; }
   .counter-row .state.idle { color: var(--muted); }
   .counter-row .state.closed { color: #FF8B7B; }
@@ -49,8 +51,17 @@
   .estimate { margin-top: auto; padding: 18px 24px; border-radius: 20px; border: 2px solid #4A46A8; }
   .estimate .big { font-family: var(--font-tall); font-size: 56px; font-weight: 800; line-height: 1.1; }
 
-  .board-foot { display: flex; justify-content: space-between; align-items: center; gap: 16px; font-size: 19px; color: var(--muted); }
+  .board-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px; font-size: 19px; color: var(--muted); }
   .board-foot a { font-weight: 700; }
+
+  /* Narrow screens (a laptop window, a tablet): "Next in line" goes under the counters. */
+  @media (max-width: 1100px) {
+    .board-body { flex-direction: column; }
+    .side { width: auto; }
+    .counter-row .name { width: auto; min-width: 140px; }
+    .counter-row { flex-wrap: wrap; row-gap: 8px; padding: 12px 20px; }
+    .board { --flap-h: min(122px, 12vh, 13vw); }
+  }
 </style>
 </head>
 <body>
