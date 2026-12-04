@@ -114,11 +114,17 @@ var TQ = {};
     return TQ.load().tickets.find(function (t) { return t.sn === sn && isActive(t); }) || null;
   };
 
+  // Order of the line: students who checked in for a booking go first,
+  // then walk-ins. Within each group, whoever came first is first.
+  TQ.lineOrder = function (a, b) {
+    return (b.booked ? 1 : 0) - (a.booked ? 1 : 0) || a.issued - b.issued;
+  };
+
   // Waiting tickets for one lane ("regular" or "priority"), first in line first.
   function waitingIn(data, lane) {
     return data.tickets
       .filter(function (t) { return t.status === 'waiting' && t.lane === lane; })
-      .sort(function (a, b) { return a.issued - b.issued; });
+      .sort(TQ.lineOrder);
   }
   TQ.waitingList = function (lane) { return waitingIn(TQ.load(), lane); };
 
@@ -295,26 +301,78 @@ var TQ = {};
     });
   };
 
-  /* ---------- Bookings (book.html) ----------
+  /* ---------- Bookings (book.html, checked in at kiosk.html) ----------
      A student books a day and time to pay. One booking per student;
      booking again moves it. Each time slot takes 24 students.
      SAMPLE_TAKEN = places other (made-up) students already booked on Mon 7,
      so the page shows full and nearly full slots like the design.
-     Later days are a little emptier. */
-  TQ.BOOKING_DAYS = ['Mon 7', 'Wed 9', 'Thu 10', 'Fri 11'];   // Tue 8 is a holiday
+     Today (Fri 4) is half as full; later days are a little emptier.
+     Check-in at the kiosk is open from 15 minutes before to 30 minutes after
+     the booked time. A checked-in student goes ahead of walk-ins in their lane. */
+  TQ.TODAY = 'Fri 4';
+  TQ.BOOKING_DAYS = ['Fri 4', 'Mon 7', 'Wed 9', 'Thu 10', 'Fri 11'];   // Tue 8 is a holiday
   TQ.BOOKING_TIMES = ['8:00 AM', '9:00 AM', '10:00 AM', '11:00 AM', '1:00 PM', '2:00 PM', '3:00 PM', '3:30 PM'];
+  var TIME_MINUTES = [480, 540, 600, 660, 780, 840, 900, 930];        // the same times, in minutes after midnight
   TQ.SLOT_SIZE = 24;
+  TQ.CHECKIN_EARLY = 15;    // minutes before the booked time
+  TQ.CHECKIN_LATE = 30;     // minutes after the booked time
   var SAMPLE_TAKEN = [18, 24, 24, 21, 10, 6, 3, 12];
 
   function activeBookings(data) {
     return (data.bookings || []).filter(function (b) { return b.status === 'booked'; });
   }
 
+  // When a booked time starts, as a date: "Mon 7" + "1:00 PM" -> Dec 7, 2026, 1:00 PM
+  TQ.slotStart = function (day, time) {
+    var date = Number(day.split(' ')[1]);
+    var minutes = TIME_MINUTES[TQ.BOOKING_TIMES.indexOf(time)];
+    return new Date(2026, 11, date, 0, minutes).getTime();
+  };
+
+  // A time slot today can still be booked until its check-in window closes.
+  TQ.slotPassed = function (day, time) {
+    return TQ.slotStart(day, time) + TQ.CHECKIN_LATE * MINUTE <= TQ.now();
+  };
+
   TQ.placesLeft = function (day, time) {
-    var dayIndex = TQ.BOOKING_DAYS.indexOf(day);
-    var sample = Math.max(0, SAMPLE_TAKEN[TQ.BOOKING_TIMES.indexOf(time)] - dayIndex * 3);
+    var k = TQ.BOOKING_TIMES.indexOf(time);
+    var sample = day === TQ.TODAY ? Math.round(SAMPLE_TAKEN[k] / 2)
+      : Math.max(0, SAMPLE_TAKEN[k] - (TQ.BOOKING_DAYS.indexOf(day) - 1) * 3);
     var real = activeBookings(TQ.load()).filter(function (b) { return b.day === day && b.time === time; }).length;
     return Math.max(0, TQ.SLOT_SIZE - sample - real);
+  };
+
+  // Where a booking stands right now:
+  // "early" / "open" / "late" for a booking today, or "other-day".
+  TQ.checkInState = function (b) {
+    if (b.day !== TQ.TODAY) return 'other-day';
+    var start = TQ.slotStart(b.day, b.time), now = TQ.now();
+    if (now < start - TQ.CHECKIN_EARLY * MINUTE) return 'early';
+    if (now > start + TQ.CHECKIN_LATE * MINUTE) return 'late';
+    return 'open';
+  };
+
+  // Check in at the kiosk: the student gets a number from their booking
+  // and goes ahead of walk-ins. Returns { ticket } or { error }.
+  TQ.checkIn = function (sn) {
+    var b = TQ.findBooking(sn);
+    if (!b) return { error: 'No booking found for this student number.' };
+    if (TQ.checkInState(b) !== 'open') return { error: 'Check-in is open from 15 minutes before to 30 minutes after your booked time.' };
+    if (TQ.findActive(sn)) return { ticket: TQ.findActive(sn) };
+    return update(function (data) {
+      var letter = b.lane === 'priority' ? 'P' : 'R';
+      var ticket = {
+        no: letter + '-' + String(data.next[letter]++).padStart(3, '0'),
+        lane: b.lane, sn: sn, level: b.level,
+        status: 'waiting', issued: nowIn(data), called: null, done: null, counter: null,
+        booked: true, bookedTime: b.time
+      };
+      data.tickets.push(ticket);
+      var mine = data.bookings.find(function (x) { return x.sn === sn && x.status === 'booked'; });
+      mine.status = 'checked-in';
+      mine.ticket = ticket.no;
+      return { ticket: ticket };
+    });
   };
 
   // The student's current booking, or null.
@@ -330,6 +388,7 @@ var TQ = {};
     if (TQ.BOOKING_DAYS.indexOf(day) < 0 || TQ.BOOKING_TIMES.indexOf(time) < 0) return { error: 'Please choose a day and time.' };
     var old = TQ.findBooking(sn);
     var sameSlot = old && old.day === day && old.time === time;
+    if (day === TQ.TODAY && TQ.slotPassed(day, time)) return { error: 'That time has passed. Please pick a later one.' };
     if (!sameSlot && TQ.placesLeft(day, time) === 0) return { error: 'That time is full. Please pick another.' };
     return update(function (data) {
       data.bookings = data.bookings || [];

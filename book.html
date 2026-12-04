@@ -9,7 +9,8 @@
 <style>
   .phone { gap: 14px; }
   .grid { display: grid; gap: 8px; }
-  .grid.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .grid.five { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .grid.five .pick { font-size: 15px; }
   .grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .grid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pick {
@@ -33,6 +34,7 @@
 </head>
 <body>
 <div class="phone">
+  <a href="phone.html" id="home" hidden style="font-weight:700">&larr; My page</a>
   <div>
     <h1>Book a payment time</h1>
     <div class="muted">National Teachers College</div>
@@ -50,7 +52,7 @@
     <strong>Your lane</strong>
     <div class="grid two" id="lanes" style="margin-top:-8px"></div>
     <strong>Day</strong>
-    <div class="grid four" id="days" style="margin-top:-8px"></div>
+    <div class="grid five" id="days" style="margin-top:-8px"></div>
     <strong>Time</strong>
     <div class="grid two" id="times" style="margin-top:-8px"></div>
     <div class="error" role="alert" id="error" hidden></div>
@@ -101,15 +103,19 @@
   function drawForm() {
     $('levels').innerHTML = TQ.LEVELS.slice().reverse().map(function (lv) { return button('level', lv, lv); }).join('');
     $('lanes').innerHTML = button('lane', 'regular', 'Regular') + button('lane', 'priority', 'Priority', 'priority', false, 'PWD, pregnant, senior. Bring proof.');
-    $('days').innerHTML = TQ.BOOKING_DAYS.map(function (d) { return button('day', d, d); }).join('');
+    $('days').innerHTML = TQ.BOOKING_DAYS.map(function (d) {
+      return button('day', d, d.split(' ')[1], '', false, d === TQ.TODAY ? 'Today' : d.split(' ')[0]);
+    }).join('');
 
-    // Time slots: places left for the chosen day. A full slot can't be picked.
+    // Time slots: places left for the chosen day. A full or passed slot can't be picked.
     var sn = studentNo();
     var mine = sn ? TQ.findBooking(sn) : null;
     $('times').innerHTML = TQ.BOOKING_TIMES.map(function (t) {
       var left = TQ.placesLeft(choice.day, t);
+      var passed = choice.day === TQ.TODAY && TQ.slotPassed(choice.day, t);
       var isMine = mine && mine.day === choice.day && mine.time === t;
-      return button('time', t, t, 'slot', left === 0 && !isMine, isMine ? 'Your booking' : left === 0 ? 'Full' : left + ' places left');
+      var note = isMine ? 'Your booking' : passed ? 'Passed' : left === 0 ? 'Full' : left + ' places left';
+      return button('time', t, t, 'slot', (left === 0 || passed) && !isMine, note);
     }).join('');
 
     // A student who already booked sees it, and can cancel it here too
@@ -150,10 +156,14 @@
     $('moved').hidden = !moved;
     if (moved) $('moved').textContent = 'Your earlier booking for ' + moved.day + ', ' + moved.time + ' was moved to this time.';
     $('d-time').textContent = b.time;
-    $('d-day').textContent = b.day + ', December 2026';
+    $('d-day').textContent = (b.day === TQ.TODAY ? 'Today, ' : '') + b.day + ', December 2026';
     $('d-sn').textContent = 'Student no. ' + b.sn;
     $('d-kind').textContent = b.level + ', ' + (b.lane === 'priority' ? 'Priority' : 'Regular') + ' lane';
-    $('d-tip').textContent = 'Arrive 10 minutes early with your assessment form.' + (b.lane === 'priority' ? ' Bring proof for the priority lane.' : '');
+    // Check-in window: 15 minutes before to 30 minutes after the booked time
+    var start = TQ.slotStart(b.day, b.time);
+    $('d-tip').textContent = 'Check in at the kiosk between ' + TQ.formatTime(start - TQ.CHECKIN_EARLY * TQ.MINUTE) +
+      ' and ' + TQ.formatTime(start + TQ.CHECKIN_LATE * TQ.MINUTE) + ' to be served ahead of walk-ins. Bring your assessment form.' +
+      (b.lane === 'priority' ? ' Bring proof for the priority lane.' : '');
     cancelTaps = 0;
     $('cancel').textContent = 'Cancel my booking';
   }
@@ -187,6 +197,13 @@
   function resetErrorLook() { $('error').style.background = ''; $('error').style.color = ''; }
   $('form').addEventListener('click', resetErrorLook, true);
   $('sn').addEventListener('input', resetErrorLook);
+
+  // Signed in on the phone home page? Fill in the student number.
+  var signedIn = sessionStorage.getItem('tq.phone.sn');
+  if (signedIn) {
+    $('sn').value = signedIn;
+    $('home').hidden = false;
+  }
 
   drawForm();
   TQ.onChange(function () { if (!$('form').hidden) drawForm(); });   // places left change when others book

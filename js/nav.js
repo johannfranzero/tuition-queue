@@ -18,17 +18,32 @@ TQ.STAFF_LINKS = [
   { id: 'settings',   href: 'settings.html',   label: 'Settings' }
 ];
 
+// The role picked on staff.html is kept for this browser tab (sessionStorage).
+// "cashier" sees only the cashier station; anything else gets the full administrator menu.
+TQ.staffRole = function () {
+  return sessionStorage.getItem('tq.role') || 'admin';
+};
+
 TQ.drawStaffNav = function (currentId) {
+  var cashierOnly = TQ.staffRole() === 'cashier';
+
+  // A cashier who opens an administrator page is sent back to the station.
+  if (cashierOnly && currentId !== 'cashier') {
+    location.replace('cashier.html');
+    return;
+  }
+
   var nav = document.getElementById('staff-nav');
   nav.className = 'side-nav';
   nav.setAttribute('aria-label', 'Main');
 
-  var html = '<div class="brand">Tuition Queue<small>National Teachers College</small></div>';
+  var html = '<div class="brand">Tuition Queue<small>' + (cashierOnly ? 'Cashier' : 'National Teachers College') + '</small></div>';
   TQ.STAFF_LINKS.forEach(function (link) {
+    if (cashierOnly && link.id !== 'cashier') return;
     var current = link.id === currentId ? ' aria-current="page"' : '';
     html += '<a href="' + link.href + '"' + current + '>' + link.label + '</a>';
   });
-  html += '<a href="board.html" class="board-link">Open public board</a>';
+  if (!cashierOnly) html += '<a href="board.html" class="board-link">Open public board</a>';
   html += '<a href="staff.html" class="signout">Sign out</a>';
   html += '<div class="disclaimer">Class project prototype. Not an official National Teachers College system.</div>';
 

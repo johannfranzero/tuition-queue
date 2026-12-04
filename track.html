@@ -25,6 +25,7 @@
 </head>
 <body>
 <div class="phone">
+  <a href="phone.html" id="home" hidden style="font-weight:700">&larr; My page</a>
   <div>
     <h1>My queue number</h1>
     <div class="muted">National Teachers College</div>
@@ -90,7 +91,7 @@
 
     if (t.status === 'waiting') {
       var minutes = TQ.minutesFor(ahead, t.lane);
-      eta = minutes === null ? 'Closed' : minutes + ' min';
+      eta = minutes === null ? 'Closed' : ahead === 0 ? 'Next' : minutes + ' min';
     } else {
       eta = t.status === 'serving' ? 'Now' : '-';
     }
@@ -133,6 +134,8 @@
     render();
   };
   $('alert-on').onchange = render;
+
+  $('home').hidden = !sessionStorage.getItem('tq.phone.sn');   // signed in on the phone home page
 
   render();
   TQ.onChange(render);          // a cashier called someone: the page updates by itself

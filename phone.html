@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My tuition queue</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="css/style.css">
+<style>
+  .box { padding: 18px; border-radius: 18px; background: var(--panel); display: flex; flex-direction: column; gap: 6px; }
+  .box .tall { font-size: 56px; line-height: 1; }
+  .box.ticket { background: var(--paper); color: var(--bg); }
+  .box.ticket.now { background: var(--open); color: var(--open-ink); }
+  .box.ticket.priority { background: var(--priority); color: var(--priority-ink); }
+  .box a.inline { font-weight: 700; color: inherit; }
+  .big-link { display: flex; flex-direction: column; justify-content: center; gap: 4px; min-height: 84px; padding: 16px 20px; border-radius: 16px; text-decoration: none; }
+  .big-link strong { font-size: 22px; }
+  .big-link span { font-size: 16px; }
+  .big-link.book { background: var(--light); color: var(--bg); }
+  .big-link.find { background: var(--deep); color: #FFFFFF; border: 2px solid var(--border); }
+  .signout { background: none; border: 0; color: var(--muted); font-weight: 700; font-size: 16px; text-decoration: underline; min-height: 44px; }
+</style>
+</head>
+<body>
+<div class="phone">
+  <div>
+    <h1 id="title">My tuition queue</h1>
+    <div class="muted">National Teachers College</div>
+  </div>
+
+  <!-- ===== Sign in: student number only ===== -->
+  <div id="signin" style="display:flex;flex-direction:column;gap:16px">
+    <div class="field">
+      <label for="sn">Your student number</label>
+      <input id="sn" type="text" inputmode="numeric" placeholder="e.g. 2024-00381" autocomplete="off">
+      <div class="muted" style="font-size:15px">No password needed in this prototype.</div>
+    </div>
+    <div class="error" role="alert" id="error" hidden></div>
+    <button type="button" class="go" id="continue">Continue</button>
+  </div>
+
+  <!-- ===== Home, once signed in ===== -->
+  <div id="home" hidden style="display:flex;flex-direction:column;gap:14px">
+    <div class="muted" style="font-size:18px" id="who"></div>
+    <div id="ticket"></div>
+    <div id="booking"></div>
+    <a href="book.html" class="big-link book"><strong>Book a payment time</strong><span>Pick a day and time; get served ahead of walk-ins</span></a>
+    <a href="find.html" class="big-link find" id="find"><strong>Find my queue number</strong><span>Follow your place in line</span></a>
+    <button type="button" class="signout" id="signout">Not you? Sign out</button>
+  </div>
+
+  <div class="disclaimer">Class project prototype, not an official National Teachers College system.</div>
+</div>
+
+<script src="js/store.js"></script>
+<script src="js/seed.js"></script>
+<script src="js/ui.js"></script>
+<script>
+  function $(id) { return document.getElementById(id); }
+
+  // The signed-in student number is kept for this browser tab only (sessionStorage),
+  // so closing the tab signs the student out.
+  var KEY = 'tq.phone.sn';
+
+  $('continue').onclick = function () {
+    var digits = $('sn').value.replace(/\D/g, '');
+    if (digits.length !== 9) {
+      $('error').textContent = 'Enter your 9-digit student number, like 2024-00381.';
+      $('error').hidden = false;
+      return;
+    }
+    sessionStorage.setItem(KEY, TQ.formatStudentNo(digits));
+    render();
+  };
+  $('sn').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('continue').click(); });
+
+  $('signout').onclick = function () {
+    sessionStorage.removeItem(KEY);
+    $('sn').value = '';
+    render();
+  };
+
+  function render() {
+    var sn = sessionStorage.getItem(KEY);
+    $('signin').hidden = !!sn;
+    $('home').hidden = !sn;
+    $('title').textContent = sn ? 'Hello!' : 'My tuition queue';
+    if (!sn) return;
+
+    $('who').textContent = 'Student no. ' + sn;
+
+    // Today's ticket, if the student has one
+    var t = TQ.findActive(sn);
+    if (t) {
+      var ahead = TQ.aheadOf(t.no);
+      var minutes = TQ.minutesFor(ahead, t.lane);
+      var line = t.status === 'serving' ? 'Your turn. Go to Counter ' + t.counter + '.'
+        : ahead === 0 ? 'You are next.'
+        : ahead + (ahead === 1 ? ' student' : ' students') + ' ahead' + (minutes === null ? '' : ', about ' + minutes + ' min');
+      $('ticket').innerHTML = '<div class="box ticket' + (t.status === 'serving' ? ' now' : t.lane === 'priority' ? ' priority' : '') + '">' +
+        '<div>Your queue number today' + (t.booked ? ' (booked)' : '') + '</div>' +
+        '<div class="tall">' + t.no + '</div><div style="font-weight:700">' + line + '</div>' +
+        '<a class="inline" href="track.html?no=' + encodeURIComponent(t.no) + '">Track my place</a></div>';
+      $('find').href = 'track.html?no=' + encodeURIComponent(t.no);   // "Find my queue number" goes straight there
+    } else {
+      $('ticket').innerHTML = '<div class="box"><strong>No queue number today</strong>' +
+        '<span class="muted">Get one at the kiosk in the Cashier\'s Office.</span></div>';
+      $('find').href = 'find.html';
+    }
+
+    // The student's booking, if any
+    var b = TQ.findBooking(sn);
+    if (b) {
+      var state = TQ.checkInState(b);
+      var start = TQ.slotStart(b.day, b.time);
+      var hint = state === 'open' ? 'Check in at the kiosk now.'
+        : state === 'early' ? 'Check in at the kiosk from ' + TQ.formatTime(start - TQ.CHECKIN_EARLY * TQ.MINUTE) + '.'
+        : state === 'late' ? 'The check-in time has passed. You can still take a walk-in number.'
+        : 'Check in at the kiosk 15 minutes before.';
+      $('booking').innerHTML = '<div class="box"><div class="muted">Your booking</div>' +
+        '<div class="tall" style="font-size:40px">' + b.time + '</div>' +
+        '<div style="font-weight:700">' + (b.day === TQ.TODAY ? 'Today, ' : '') + b.day + ' December</div>' +
+        '<div>' + hint + '</div><a class="inline" href="book.html">Change or cancel</a></div>';
+    } else {
+      $('booking').innerHTML = '';
+    }
+  }
+
+  render();
+  TQ.onChange(render);
+  setInterval(render, 15000);
+</script>
+</body>
+</html>

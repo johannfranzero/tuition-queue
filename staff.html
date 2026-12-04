@@ -36,11 +36,19 @@
   <div class="form-side">
     <h2>Staff sign-in</h2>
     <div class="muted" style="font-size:19px;margin-bottom:8px">For cashiers and administrators only. Students use the kiosk or their phone.</div>
-    <a href="cashier.html" class="role cashier"><strong>Cashier</strong><span>Call and complete queue numbers</span></a>
-    <a href="dashboard.html" class="role admin"><strong>Administrator</strong><span>Dashboard, counters, simulation and reports</span></a>
+    <a href="cashier.html" class="role cashier" data-role="cashier"><strong>Cashier</strong><span>Call and complete queue numbers</span></a>
+    <a href="dashboard.html" class="role admin" data-role="admin"><strong>Administrator</strong><span>Dashboard, counters, simulation and reports</span></a>
     <div class="muted" style="margin-top:12px;font-size:17px">Demo only: pick a role to continue. A real system would check each staff member's account.</div>
     <div class="muted" style="font-size:17px">Class project prototype. Not an official National Teachers College system.</div>
   </div>
 </div>
+<script>
+  // Coming here is "Sign out": forget the role. Picking a role remembers it for this tab,
+  // so a cashier only sees the cashier station (see js/nav.js).
+  sessionStorage.removeItem('tq.role');
+  document.querySelectorAll('[data-role]').forEach(function (a) {
+    a.addEventListener('click', function () { sessionStorage.setItem('tq.role', a.dataset.role); });
+  });
+</script>
 </body>
 </html>

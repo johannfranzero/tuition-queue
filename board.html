@@ -131,7 +131,7 @@
     var html = regular.map(function (t, i) {
       var minutes = TQ.minutesFor(i + 1, 'regular');
       return '<div class="stub' + (i === 0 ? ' first' : '') + '"><span class="num">' + t.no + '</span>' +
-        '<span class="when">' + (minutes === null ? '' : 'about ' + minutes + ' min') + '</span></div>';
+        '<span class="when">' + (minutes === null ? '' : 'about ' + minutes + ' min') + (t.booked ? ', booked' : '') + '</span></div>';
     }).join('');
     if (priority) {
       html += '<div class="stub priority"><span class="num">' + priority.no + '</span><span class="when">priority next</span></div>';
